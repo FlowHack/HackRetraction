@@ -991,7 +991,6 @@ function renderHelp() {
       html += "<p>" + esc(body) + "</p>";
     }
   }
-  html += '<div class="help-source">' + esc(text("help.source")) + "</div>";
   box.innerHTML = html;
 }
 

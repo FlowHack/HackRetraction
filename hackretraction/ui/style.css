@@ -710,13 +710,13 @@ body[data-theme="light"] .input-wrap input[type="number"] { color-scheme: light;
 .help-body ol { margin: 4px 0 4px 18px; padding: 0; }
 .help-body ul { margin: 4px 0 4px 18px; padding: 0; }
 .help-body li { margin: 2px 0; }
-.help-source {
-  margin-top: 12px;
+.source-credit {
+  padding: 4px 14px;
   font-size: 0.82em;
   color: var(--muted);
   border-top: 1px solid var(--border);
-  padding-top: 8px;
 }
+.source-credit a { color: inherit; }
 
 /* --- Скроллбары --- */
 ::-webkit-scrollbar { width: 10px; height: 10px; }

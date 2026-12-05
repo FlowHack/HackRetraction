@@ -12,12 +12,12 @@ import pytest
 
 from hackretraction.engine.generator import (
     FRONT_LABEL,
-    GENERATOR_VERSION,
     _e_value,
     generate_gcode,
 )
 from hackretraction.errors import GenerationError
 from hackretraction.i18n import I18N_COMMENTS
+from hackretraction.version import __version__
 
 ETALON_PARAMS: dict[str, float] = {
     "startRetractiondistance": 0.8,
@@ -49,7 +49,10 @@ def _gcode(**overrides: object) -> str:
 
 def test_version_header() -> None:
     gcode = _gcode()
-    assert gcode.startswith(";Calibration Generator " + GENERATOR_VERSION + "\n")
+    assert gcode.splitlines()[:2] == [
+        f";HackRetraction v{__version__}",
+        ";Retraction test based on https://github.com/prahjister/Calibration-Generator",
+    ]
 
 
 def test_start_movement_position() -> None:

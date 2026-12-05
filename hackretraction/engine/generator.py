@@ -33,10 +33,8 @@ from decimal import Decimal
 from typing import Dict, List, Tuple
 
 from ..errors import GenerationError
+from ..version import __version__
 from .comments import EN_DEFAULT_COMMENTS
-
-GENERATOR_VERSION = "1.3.1"
-
 
 def _fmt(value: float, digits: int) -> str:
     """Форматирование как в оригинале: round(Decimal(value), digits)."""
@@ -435,7 +433,8 @@ def generate_gcode(
     lines: List[str] = []
 
     # --- Заголовок-схема (вид сверху) ---
-    lines.append(";Calibration Generator " + GENERATOR_VERSION)
+    lines.append(f";HackRetraction v{__version__}")
+    lines.append(";Retraction test based on https://github.com/prahjister/Calibration-Generator")
     lines.append(";")
     lines.append(";")
     lines.append(";" + _c["header_retraction"])
