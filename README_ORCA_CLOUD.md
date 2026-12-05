@@ -6,19 +6,19 @@ The test is built from blocks: each new block or perimeter dot uses slightly dif
 
 ### 🧪 Retraction calibration test
 
-Builds a full calibration cube: 15 tests per side with increasing retraction distance, speed steps per layer, optional fan and temperature steps by height. The generated G-code is compatible with the classic retraction calibration workflow.
+The tower tests retraction at 16 positions around its perimeter. Each block of layers changes one further setting of your choice — retraction speed, nozzle temperature or fan speed.
 
 ### ⚙️ Profile integration
 
-One click pulls nozzle diameter, bed size, layer height, flow ratio, print and travel speeds, temperatures and the printer's start/end G-code from the active preset. Extruder type (bowden/direct) is detected to suggest starting values.
+When the plugin opens, it reads the available nozzle diameter, bed size, layer height, flow ratio, speeds and temperatures from the active preset. Use **Pull value** beside the start or end G-code field to load that script from the printer profile.
 
 ### 🧮 Recommended parameters
 
-Optimal values for the selected profile are calculated automatically and offered by default — you can generate the tower right away without manual tuning.
+The plugin suggests starting retraction settings when it recognizes a Bowden or direct-drive extruder. Fill in any missing required values before generating the tower.
 
 ### 👁️ Live visual preview
 
-Top view shows retraction values around the cube perimeter; side view shows the tower blocks with speed, cooling and temperature per height. The preview updates instantly as you type. The front label "HACKRETRACTION" is printed on the first layer as a compass.
+The top view shows retraction distances around the perimeter. The side view shows each block's speed, cooling and temperature. Both views update as you type. The raised “HACKRETRACTION” label on the base marks the front of the print.
 
 ### 🔒 Step locking
 
@@ -26,7 +26,7 @@ Only one incremental parameter can be non-zero at a time (retraction speed, temp
 
 ### 💾 Export
 
-After "Generate GCODE" choose between copying to the clipboard or saving to a file. Previously generated files can be loaded back — all parameters are restored automatically.
+After "Generate GCODE" choose between copying to the clipboard or saving to a file. Loading a generated file restores the numeric settings in its parameter table. The table excludes travel speed and the start and end G-code scripts.
 
 ### ❓ Built-in help
 
@@ -46,7 +46,7 @@ Theme (auto/dark/light), font size and family, interface language (English, Russ
 
 ## 📦 Installation
 
-Subscribe to the plugin on this page/
+Subscribe to the plugin on this page.
 
 After subscribing, the plugin appears in the plugin list in OrcaSlicer (Plugins dialog) and is ready to use.
 
@@ -58,7 +58,7 @@ After subscribing, the plugin appears in the plugin list in OrcaSlicer (Plugins 
 
 ### 🛠️ How to run the calibration
 
-1. Click **"Pull parameters"** to load your printer's base settings (the plugin also pulls them on startup; if that did not happen — click the button).
+1. Check the values from the active preset and fill in any missing required fields. If you have switched profiles, **Reset** reads the new profile and replaces your form edits.
 2. Test only **ONE** incremental parameter at a time. Leave the step (increment) non-zero only for retraction speed, temperature **or** fan. Set the other steps to 0.
 3. Click **"Generate GCODE"** and choose **"Copy to clipboard"** or **"Save to file"**.
 4. Send the file to print. If anything is unclear — press the red **"?"** button: the built-in help explains the whole workflow.

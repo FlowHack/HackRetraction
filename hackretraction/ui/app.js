@@ -30,6 +30,9 @@ function applyTexts() {
   for (var i = 0; i < nodes.length; i++) {
     nodes[i].textContent = text(nodes[i].getAttribute("data-text"));
   }
+  var sourceButton = document.getElementById("btn-source");
+  sourceButton.title = text("source.title");
+  sourceButton.setAttribute("aria-label", text("source.title"));
   document.title = text("window_title");
 }
 
@@ -805,7 +808,8 @@ function bindToolbar() {
       input.click();
     },
     "btn-settings": function () { openSettings(); },
-    "btn-support": function () { openSupport(); }
+    "btn-support": function () { openSupport(); },
+    "btn-source": function () { document.getElementById("source-modal").classList.remove("hidden"); }
   };
   for (var id in map) {
     var el = document.getElementById(id);
@@ -1001,6 +1005,12 @@ function openHelp() {
 }
 
 function bindModals() {
+  document.getElementById("source-close").addEventListener("click", function () {
+    document.getElementById("source-modal").classList.add("hidden");
+  });
+  document.getElementById("source-modal").addEventListener("click", function (e) {
+    if (e.target === this) this.classList.add("hidden");
+  });
   document.getElementById("settings-close").addEventListener("click", closeSettings);
   document.getElementById("support-close").addEventListener("click", function () {
     document.getElementById("support-modal").classList.add("hidden");
