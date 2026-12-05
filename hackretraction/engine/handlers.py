@@ -14,7 +14,7 @@ from ..constants import (
     EXTRUDER_PRESETS,
     default_start_gcode_for,
 )
-from ..errors import ExportError, ProfileError
+from ..errors import ExportError, ExportTargetExists, ProfileError
 from ..i18n import I18N_COMMENTS
 from ..logging import _LOGGER
 from .core import _STRING_PARAM_KEYS
@@ -65,6 +65,9 @@ class HandlersMixin(ParamsMixin, ExportMixin):
         self._post(
             {
                 "type": "state",
+                "profile_sources": self._profile_sources,
+                "imported_params": self._imported_params,
+                "default_export_path": self.default_export_path(),
                 "params": params,
                 "recommended": self.get_recommended(),
                 "settings": self.get_settings(),
@@ -163,12 +166,15 @@ class HandlersMixin(ParamsMixin, ExportMixin):
                 {
                     "type": "status",
                     "key": "status.save_failed",
-                    "params": {"error": "empty path"},
+                    "params": {"error": self._t("save.need_filename")},
                 }
             )
             return
         try:
-            saved = self.save_gcode(path)
+            saved = self.save_gcode(path, overwrite=message.get("overwrite", True) is True)
+        except ExportTargetExists:
+            self._post({"type": "confirm_overwrite", "path": path})
+            return
         except ExportError as exc:
             self._post(
                 {
@@ -195,6 +201,7 @@ class HandlersMixin(ParamsMixin, ExportMixin):
         self._post(
             {
                 "type": "pulled",
+                "profile_sources": self._profile_sources,
                 "params": params,
                 "recommended": self.get_recommended(),
                 "extruder": result["extruder"],
@@ -214,6 +221,8 @@ class HandlersMixin(ParamsMixin, ExportMixin):
         else:
             self.set_start_end_gcode("", "")
             self._recommended = {}
+            self._profile_sources = {}
+            self._imported_params = False
         params = dict(self.get_params())
         start, end = self._default_gcode(params)
         params["startGcode"] = params.get("startGcode") or start
@@ -221,6 +230,7 @@ class HandlersMixin(ParamsMixin, ExportMixin):
         self._post(
             {
                 "type": "reset",
+                "profile_sources": self._profile_sources,
                 "params": params,
                 "recommended": self.get_recommended(),
                 "status": "status.reset_ok",
@@ -307,6 +317,7 @@ class HandlersMixin(ParamsMixin, ExportMixin):
             )
             return
         self.set_params(params)
+        self._imported_params = True
         self._post({"type": "loaded", "params": self.get_params()})
 
     # --- Настройки ---
@@ -361,6 +372,7 @@ class HandlersMixin(ParamsMixin, ExportMixin):
                 params[key] = None
         if result["ok"]:
             rec = self._recommended
+            self._profile_sources = result.get("sources", {})
             for key, value in result["params"].items():
                 if params.get(key) == rec.get(key):
                     params[key] = value
@@ -376,7 +388,7 @@ class HandlersMixin(ParamsMixin, ExportMixin):
     # --- Подтяжка gcode из профиля в поле ---
 
     def _on_pull_gcode(self, message: Dict[str, Any]) -> None:
-        """Кнопка «Подтянуть значение»: подтягивает gcode из профиля в поле.
+        """Загружает один макрос из текущего профиля принтера в указанное поле.
 
         Плейсхолдеры остаются редактируемыми до генерации, когда известны
         окончательные температуры и размеры стола.
@@ -396,6 +408,7 @@ class HandlersMixin(ParamsMixin, ExportMixin):
         self._post(
             {
                 "type": "gcode_pulled",
+                "printer": result.get("sources", {}).get("printer", ""),
                 "field": field,
                 "gcode": value,
                 "params": self.get_params(),

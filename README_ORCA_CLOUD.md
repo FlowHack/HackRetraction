@@ -10,7 +10,7 @@ The tower tests retraction at 16 positions around its perimeter. Each block of l
 
 ### ⚙️ Profile integration
 
-When the plugin opens, it reads the available nozzle diameter, bed size, layer height, flow ratio, speeds and temperatures from the active preset. Use **Pull value** beside the start or end G-code field to load that script from the printer profile.
+The form shows the printer, filament and process used for its recommendations. For settings with one value per filament slot, the plugin uses the first slot. A missing preset name appears as **Unavailable**. Use **Load start G-code** or **Load end G-code** to read that script from the current printer profile.
 
 **Bottom layer speed** controls the base and lettering on layers 1–4. Leave it blank to use half the tower print speed.
 
@@ -30,11 +30,11 @@ Only one incremental parameter can be non-zero at a time (retraction speed, temp
 
 ### 💾 Export
 
-After "Generate GCODE" choose between copying to the clipboard or saving to a file. Loading a generated file restores the numeric settings in its parameter table. The table excludes travel speed and the start and end G-code scripts.
+After "Generate GCODE" choose between copying to the clipboard or saving to a file. The save dialog suggests a full path. To change it, enter an existing folder and a file name. Choose **Replace file** to confirm an overwrite. Loading a generated file restores the numeric settings in its parameter table. The table excludes travel speed and the start and end G-code scripts.
 
 ### ❓ Built-in help
 
-A red "?" button opens a step-by-step calibration guide right in the plugin: how to run the test, how to read the tower and how to pick the ideal settings. No external instructions needed.
+The red "?" button opens the calibration guide. Choose **How to choose a retraction distance** beside the preview to jump to the worked example.
 
 ### 🎨 Settings
 
@@ -72,7 +72,7 @@ After subscribing, the plugin appears in the plugin list in OrcaSlicer (Plugins 
 - **Top view (distance):** dots on the outer walls of the square. Each dot is a new retraction distance; values increase around the perimeter.
 - **Side view (parameters by height):** each vertical segment of the tower is printed with its own unique settings (speed, temperature or fan), changing block by block.
 
-Your goal is to find the wall segment that looks the most solid: no "spider webs" (excess plastic) and no gaps (underextrusion from too much retraction). The ideal distance is the value at the dot on that segment; the ideal speed/temperature/fan is the parameter of the height block where that dot sits.
+Face the HACKRETRACTION label. For a test starting at 0.8 mm with a 0.1 mm step, the front positions read 0.8, 0.9, 1.0 and 1.1 mm from left to right. Compare them within one height block. If the first two have strings and the other two are clean with no gaps, try the shorter clean distance, 1.0 mm. Find that block in the side preview and check your result on a small print using the same settings. If the whole front face has defects, inspect the other 12 positions at the same height.
 
 ### 💡 Pro tips
 

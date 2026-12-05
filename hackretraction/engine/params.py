@@ -36,6 +36,28 @@ def _fmt_val(value: float) -> str:
     return str(value)
 
 
+def _profile_sources(bundle: Any) -> dict[str, str]:
+    """Names for the same bundle and first filament slot used by numeric inputs."""
+    names = {}
+    for key, collection in (("printer", "printers"), ("filament", "filaments"),
+                            ("process", "prints")):
+        try:
+            if key == "filament" and hasattr(bundle, "current_filament_preset_names"):
+                slots = bundle.current_filament_preset_names()
+                name = slots[0] if slots else ""
+            else:
+                presets = getattr(bundle, collection, None)
+                selected = getattr(bundle, f"current_{key}_preset", None)
+                if selected is None:
+                    selected = getattr(presets, "get_selected_preset", None)
+                name = getattr(selected(), "name", "") if selected else ""
+            if isinstance(name, str) and name:
+                names[key] = name
+        except (AttributeError, IndexError, TypeError, RuntimeError) as exc:
+            _LOGGER.debug("Could not read %s preset name: %s", key, exc)
+    return names
+
+
 def _to_float(value: Any) -> Optional[float]:
     """Нормализует значение пресета в float: строка/массив/число.
 
@@ -213,6 +235,7 @@ class ParamsMixin(CoreMixin):
 
         try:
             bundle = orca.host.preset_bundle()  # type: ignore[attr-defined]
+            result["sources"] = _profile_sources(bundle)
 
             def _getv(key: str) -> Any:
                 # merged-конфиг всего пресета (printer+filament+print), а не
@@ -405,6 +428,8 @@ class ParamsMixin(CoreMixin):
         экструдера и сохраняет подтянутые gcode. Остальные поля не трогает.
         """
         params = self.get_params()
+        self._profile_sources = result.get("sources", {})
+        self._imported_params = False
         params.update(result["params"])
         self.apply_extruder_presets(params, result["extruder"])
         self.set_params(params)

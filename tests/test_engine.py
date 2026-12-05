@@ -236,6 +236,47 @@ def test_save_gcode_without_generation():
         engine.save_gcode("/tmp/out.gcode")
 
 
+def test_save_dialog_reports_paths_and_confirms_replacement(tmp_path):
+    engine = _engine()
+    generated = _generate(engine, _full_params())["gcode"]
+    messages = []
+    engine.set_post_sink(messages.append)
+    engine.handle_message({"type": "get_state"})
+    assert os.path.isabs(messages[-1]["default_export_path"])
+    assert messages[-1]["default_export_path"].endswith(".gcode")
+
+    def save(path, overwrite=False):
+        engine.handle_message({"type": "save", "path": str(path), "overwrite": overwrite})
+        return messages[-1]
+
+    assert save(tmp_path)["params"]["error"] == engine._t("save.need_filename")
+    missing = tmp_path / "missing"
+    assert save(missing / "out.gcode")["params"]["error"] == engine._t(
+        "save.missing_folder", path=missing
+    )
+    target = tmp_path / "out.gcode"
+    assert save(target)["key"] == "status.saved"
+    target.write_text("original", encoding="utf-8")
+    sibling = tmp_path / "out.gcode.tmp"
+    sibling.write_text("unrelated", encoding="utf-8")
+    assert save(target) == {"type": "confirm_overwrite", "path": str(target)}
+    assert target.read_text(encoding="utf-8") == "original"
+    assert save(target, overwrite=True)["key"] == "status.saved"
+    assert target.read_text(encoding="utf-8") == generated
+    assert sibling.read_text(encoding="utf-8") == "unrelated"
+
+
+def test_atomic_export_keeps_file_created_before_publish(tmp_path):
+    from hackretraction.paths import atomic_write_text
+
+    target = tmp_path / "tower.gcode"
+    target.write_text("other export", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        atomic_write_text(target, "new export", overwrite=False)
+    assert target.read_text(encoding="utf-8") == "other export"
+    assert list(tmp_path.iterdir()) == [target]
+
+
 def test_unknown_message_logs_only():
     """Неизвестный тип сообщения не роняет движок."""
     engine = _engine()
@@ -447,6 +488,38 @@ def _fake_orca(values):
         host = _FakeHost(values)
 
     return params_mod, _FakeOrca()
+
+
+def test_profile_sources_follow_form_and_macro_independently(monkeypatch):
+    from types import SimpleNamespace
+
+    params_mod, fake = _fake_orca({"machine_start_gcode": "G28"})
+    bundle = fake.host.preset_bundle()
+    printer = SimpleNamespace(name="Printer A")
+    bundle.current_printer_preset = lambda: printer
+    bundle.current_filament_preset_names = lambda: ["PLA (slot 1)", "PETG (slot 2)"]
+    bundle.prints = SimpleNamespace(get_selected_preset=lambda: SimpleNamespace(name="Fine"))
+    monkeypatch.setattr(params_mod, "orca", fake)
+    engine = _engine()
+    messages = []
+    engine.set_post_sink(messages.append)
+
+    def send(kind, **kwargs):
+        engine.handle_message({"type": kind, **kwargs})
+        return messages[-1]
+
+    snapshot = {"printer": "Printer A", "filament": "PLA (slot 1)", "process": "Fine"}
+    assert send("get_state")["profile_sources"] == snapshot
+    printer.name = "Printer B"
+    assert send("pull_gcode", field="startGcode")["printer"] == "Printer B"
+    assert send("get_state")["profile_sources"] == snapshot
+    gcode = send("generate", params=_full_params())["gcode"]
+    assert send("load_gcode", gcode=gcode)["type"] == "loaded"
+    assert send("get_state")["imported_params"] is True
+    assert send("reset")["profile_sources"] == {**snapshot, "printer": "Printer B"}
+    assert send("get_state")["imported_params"] is False
+    monkeypatch.setattr(params_mod, "orca", None)
+    assert send("reset")["profile_sources"] == {}
 
 
 def test_pull_normalizes_newlines(monkeypatch):

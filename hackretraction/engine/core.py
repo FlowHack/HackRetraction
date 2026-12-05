@@ -33,6 +33,8 @@ class CoreMixin:
         self._config_loaded = False
         self._params: Dict[str, Any] = dict(DEFAULT_PARAMS)
         self._recommended: Dict[str, Any] = {}
+        self._profile_sources: dict[str, str] = {}
+        self._imported_params = False
         self._start_gcode = ""
         self._end_gcode = ""
         self._gcode: Optional[str] = None

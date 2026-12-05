@@ -5,21 +5,58 @@
 разработка) используется fallback — родительская папка пакета.
 """
 
+import errno
 import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from .logging import _LOGGER
 
 
-def atomic_write_text(path: Path, text: str, encoding: str = "utf-8") -> None:
-    """Атомарная запись текста: временный файл + os.replace."""
-    tmp = path.with_name(path.name + ".tmp")
+def _publish_new_file(tmp: Path, path: Path) -> None:
+    """Publish a finished temporary file without replacing a concurrent export."""
+    if os.name == "nt":
+        tmp.rename(path)  # Windows rename fails when the destination exists.
+        return
     try:
-        tmp.write_text(text, encoding=encoding)
-        os.replace(tmp, path)
-    except OSError:
+        os.link(tmp, path)
+    except OSError as exc:
+        if exc.errno not in (errno.EPERM, errno.ENOTSUP, errno.ENOSYS):
+            raise
+        # FAT and some network shares cannot create hard links. Reserve the name
+        # exclusively before the same-directory replacement.
+        with path.open("xb"):
+            pass
         try:
-            tmp.unlink()
+            os.replace(tmp, path)
+        except OSError:
+            path.unlink(missing_ok=True)
+            raise
+    else:
+        tmp.unlink()
+
+
+def atomic_write_text(path: Path, text: str, encoding: str = "utf-8", *,
+                      overwrite: bool = True) -> None:
+    """Атомарная запись текста: временный файл + os.replace."""
+    preferred = path.with_name(path.name + ".tmp")
+    try:
+        stream = preferred.open("x", encoding=encoding)
+    except FileExistsError:
+        # A concurrent export or another application owns the usual temporary path.
+        stream = NamedTemporaryFile(mode="w", dir=path.parent, suffix=".tmp",
+                                    encoding=encoding, delete=False)
+    tmp = Path(stream.name)
+    try:
+        with stream:
+            stream.write(text)
+        if overwrite:
+            os.replace(tmp, path)
+        else:
+            _publish_new_file(tmp, path)
+    except (OSError, ValueError):
+        try:
+            tmp.unlink(missing_ok=True)
         except OSError:
             pass
         raise

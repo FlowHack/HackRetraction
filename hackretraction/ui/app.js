@@ -52,7 +52,7 @@ function applyFont(settings) {
 
 /* --- Форма параметров --- */
 function buildForm(ui, params) {
-  var panel = document.getElementById("params-panel");
+  var panel = document.getElementById("param-fields");
   var html = "";
   var sections = ui.sections || [];
   for (var s = 0; s < sections.length; s++) {
@@ -84,7 +84,7 @@ function buildForm(ui, params) {
         var taClass = (key === "startGcode" || key === "endGcode") ? ' class="gcode-field"' : "";
         html += '<textarea' + taClass + ' data-param="' + key + '">' + esc(value) + "</textarea>";
         /* Кнопки для стартового/конечного gcode: «Рекомендованный» (дефолтный
-           рассчитанный gcode) и «Подтянуть значение» (из профиля). */
+           рассчитанный gcode) и загрузка соответствующего макроса профиля. */
         if (key === "startGcode" || key === "endGcode") {
           html += '<div class="gcode-btns">';
           html += '<button type="button" class="btn btn-default-gcode" ' +
@@ -92,7 +92,7 @@ function buildForm(ui, params) {
             esc(text("btn.default_gcode")) + "</button>";
           html += '<button type="button" class="btn btn-pull-gcode" ' +
             'data-pull-gcode="' + key + '" title="' + esc(tip("t.pull_gcode")) + '">' +
-            esc(text("btn.pull_gcode")) + "</button>";
+            esc(text(key === "startGcode" ? "btn.pull_start" : "btn.pull_end")) + "</button>";
           html += "</div>";
         }
       } else {
@@ -120,6 +120,24 @@ function buildForm(ui, params) {
   applyStepLock(params);
   bindResetParamButtons();
   updateResetButtons();
+}
+
+function renderProfileSummary(sources, imported) {
+  var box = document.getElementById("profile-summary");
+  box.textContent = "";
+  var title = document.createElement("strong");
+  title.textContent = text("profile.title");
+  box.appendChild(title);
+  ["printer", "filament", "process"].forEach(function (key) {
+    var row = document.createElement("div");
+    row.textContent = text("profile." + key) + " · " + ((sources && sources[key]) || text("profile.unknown"));
+    box.appendChild(row);
+  });
+  if (imported) {
+    var note = document.createElement("div");
+    note.textContent = text("profile.imported");
+    box.appendChild(note);
+  }
 }
 
 function esc(s) {
@@ -315,7 +333,7 @@ function bindDefaultGcodeButtons() {
   }
 }
 
-/* Кнопки «Подтянуть значение» у полей стартового/конечного gcode. */
+/* Загрузка отдельного макроса из профиля принтера. */
 function bindPullGcodeButtons() {
   var buttons = document.querySelectorAll("[data-pull-gcode]");
   for (var i = 0; i < buttons.length; i++) {
@@ -660,6 +678,9 @@ function onMessage(msg) {
       state.params = msg.params || {};
       state.recommended = msg.recommended || {};
       state.settings = msg.settings || {};
+      state.defaultExportPath = msg.default_export_path;
+      state.profileSources = msg.profile_sources;
+      renderProfileSummary(state.profileSources, msg.imported_params);
       state.defaultStartGcode = msg.default_start_gcode || "";
       state.defaultEndGcode = msg.default_end_gcode || "";
       applyTexts();
@@ -677,10 +698,12 @@ function onMessage(msg) {
         copyText(state.gcode, "status.copied");
       } else if (pendingAction === "save") {
         pendingAction = null;
-        promptSave();
+        openSave();
       }
       break;
     case "pulled":
+      state.profileSources = msg.profile_sources;
+      renderProfileSummary(state.profileSources, false);
       state.params = msg.params || {};
       state.recommended = msg.recommended || {};
       state.defaultStartGcode = msg.default_start_gcode || "";
@@ -692,6 +715,8 @@ function onMessage(msg) {
       showToast(msg.status || "status.pull_ok");
       break;
     case "reset":
+      state.profileSources = msg.profile_sources;
+      renderProfileSummary(state.profileSources, false);
       state.params = msg.params || {};
       state.recommended = msg.recommended || {};
       state.defaultStartGcode = msg.default_start_gcode || "";
@@ -708,6 +733,7 @@ function onMessage(msg) {
       updateResetButtons();
       break;
     case "gcode_pulled":
+      if (msg.printer) showToast("profile.macro_loaded", { printer: msg.printer });
       var pulledField = document.querySelector('[data-param="' + msg.field + '"]');
       if (pulledField) pulledField.value = msg.gcode;
       state.params = collectParams();
@@ -727,6 +753,7 @@ function onMessage(msg) {
       state.defaultEndGcode = msg.end_gcode || "";
       break;
     case "loaded":
+      renderProfileSummary(state.profileSources, true);
       state.params = msg.params || {};
       setFormValues(state.params);
       applyStepLock(state.params);
@@ -744,7 +771,19 @@ function onMessage(msg) {
         post({ type: "get_state" });
       }
       break;
+    case "confirm_overwrite":
+      if (document.getElementById("save-path").value.trim() === msg.path) {
+        confirmedPath = msg.path;
+        document.getElementById("save-feedback").textContent = text("save.exists");
+        document.getElementById("save-submit").textContent = text("save.replace");
+      }
+      break;
     case "status":
+      if (msg.key === "status.saved") closeSave();
+      if (msg.key === "status.save_failed") {
+        resetOverwrite();
+        document.getElementById("save-feedback").textContent = msg.params.error;
+      }
       if (msg.key === "status.field_empty" && msg.params && msg.params.field) {
         /* Вторая линия защиты (Python): подсветка поля по ключу из params. */
         markFieldError(msg.params.field);
@@ -762,11 +801,25 @@ function onMessage(msg) {
 /* --- Кнопки --- */
 var pendingAction = null;
 
-function promptSave() {
-  var path = window.prompt(text("status.path_placeholder"), "");
-  if (path) {
-    post({ type: "save", path: path });
-  }
+var confirmedPath = null;
+
+function resetOverwrite() {
+  confirmedPath = null;
+  document.getElementById("save-feedback").textContent = "";
+  document.getElementById("save-submit").textContent = text("btn.save");
+}
+
+function openSave() {
+  var input = document.getElementById("save-path");
+  input.value = state.defaultExportPath || "";
+  resetOverwrite();
+  document.getElementById("save-modal").classList.remove("hidden");
+  input.focus();
+}
+
+function closeSave() {
+  document.getElementById("save-modal").classList.add("hidden");
+  document.getElementById("btn-generate").focus();
 }
 
 function toggleGenerateMenu() {
@@ -794,6 +847,7 @@ function closeGenerateMenu(e) {
 function bindToolbar() {
   var map = {
     "btn-help": function () { openHelp(); },
+    "btn-tower-guide": function () { openHelp(true); },
     "btn-reset": function () { post({ type: "reset" }); },
     "btn-generate": function () { toggleGenerateMenu(); },
     "gen-copy": function () {
@@ -975,6 +1029,7 @@ function renderHelp() {
     { title: "help.title_read", body: "help.read", type: "ul" },
     { title: "help.title_pick", body: "help.pick", type: "p" },
     { title: "help.title_pick", body: "help.pick_list", type: "ul" },
+    { title: "help.example_title", body: "help.example_steps", type: "ol" },
     { title: "help.title_tips", body: "help.tips", type: "ul" },
   ];
   var html = "";
@@ -983,7 +1038,8 @@ function renderHelp() {
     var s = sections[i];
     var t = text(s.title);
     if (t !== lastTitle) {
-      html += "<h3>" + esc(t) + "</h3>";
+      var anchor = s.title === "help.example_title" ? ' id="tower-example" tabindex="-1"' : "";
+      html += "<h3" + anchor + ">" + esc(t) + "</h3>";
       lastTitle = t;
     }
     var body = text(s.body);
@@ -1001,13 +1057,29 @@ function renderHelp() {
   box.innerHTML = html;
 }
 
-function openHelp() {
+function openHelp(example) {
   var modal = document.getElementById("help-modal");
   renderHelp();
   modal.classList.remove("hidden");
+  if (example) {
+    document.getElementById("tower-example").focus();
+    document.getElementById("tower-example").scrollIntoView({ block: "start" });
+  } else {
+    modal.querySelector(".modal-body").scrollTop = 0;
+  }
 }
 
 function bindModals() {
+  document.getElementById("save-close").addEventListener("click", closeSave);
+  document.getElementById("save-path").addEventListener("input", resetOverwrite);
+  document.getElementById("save-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var path = document.getElementById("save-path").value.trim();
+    post({ type: "save", path: path, overwrite: path === confirmedPath });
+  });
+  document.getElementById("save-modal").addEventListener("keydown", function (event) {
+    if (event.key === "Escape") closeSave();
+  });
   document.getElementById("source-close").addEventListener("click", function () {
     document.getElementById("source-modal").classList.add("hidden");
   });

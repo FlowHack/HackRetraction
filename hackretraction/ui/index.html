@@ -33,10 +33,13 @@
 
   <main class="layout">
     <section id="params-panel" class="panel params">
+      <div id="profile-summary" class="profile-summary" aria-live="polite"></div>
+      <div id="param-fields"></div>
       <!-- Поля параметров строятся JS из ui-бандла -->
     </section>
 
     <section id="preview-panel" class="panel preview">
+      <button type="button" id="btn-tower-guide" class="btn tower-guide" data-text="help.example_title">How to choose a retraction distance</button>
       <div class="preview-panel">
         <div class="preview-block side">
           <div class="preview-title" data-text="preview.side">Side</div>
@@ -53,6 +56,21 @@
 
 <!-- Тосты (fixed, справа сверху) -->
 <div id="toast-container"></div>
+
+<div id="save-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-title">
+  <form id="save-form" class="modal wide">
+    <div class="modal-head">
+      <span id="save-title" data-text="btn.save">Save to file</span>
+      <button type="button" id="save-close" class="modal-close" data-text="save.cancel">Cancel</button>
+    </div>
+    <div class="modal-body save-fields">
+      <label for="save-path" data-text="status.path_placeholder">Full path including the file name</label>
+      <input id="save-path" type="text" required spellcheck="false" autocomplete="off">
+      <div id="save-feedback" role="status"></div>
+      <button id="save-submit" type="submit" class="btn primary" data-text="btn.save">Save to file</button>
+    </div>
+  </form>
+</div>
 
 
 <!-- Модалка настроек -->

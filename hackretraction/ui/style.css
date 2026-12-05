@@ -243,6 +243,25 @@ body :is(div, span, p, label, h1, h2, h3, h4, h5, h6, ul, ol, li, strong, em, a)
 }
 
 /* --- Поля параметров --- */
+.profile-summary {
+  margin-bottom: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.profile-summary strong { display: block; }
+.tower-guide { align-self: flex-start; margin-bottom: 8px; white-space: normal; }
+.save-fields { display: grid; gap: 8px; }
+.save-fields input {
+  min-width: 0;
+  padding: 6px;
+  color: var(--fg);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.save-fields button { justify-self: end; }
+#save-feedback { overflow-wrap: anywhere; }
+#save-feedback:empty { display: none; }
 .sec {
   margin-bottom: 10px;
   border: 1px solid var(--border);
@@ -381,8 +400,9 @@ body :is(div, span, p, label, h1, h2, h3, h4, h5, h6, ul, ol, li, strong, em, a)
 .field textarea.gcode-field {
   min-height: 168px;
 }
-/* Ряд кнопок у gcode-полей: «Рекомендованный», «Подтянуть значение», ⟳. */
+/* Кнопки рекомендации и загрузки макроса из профиля принтера. */
 .gcode-btns {
+  flex-wrap: wrap;
   flex: 0 0 100%;
   display: flex;
   gap: 6px;
