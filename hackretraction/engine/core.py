@@ -97,7 +97,7 @@ class CoreMixin:
     def firmware(self) -> str:
         """Тип прошивки принтера (klipper/marlin/reprapfirmware/repetier).
 
-        Влияет на дефолтный стартовый gcode (строка загрузки карты стола).
+        Определяет команду карты стола и разметку объекта Klipper.
         """
         return str(self.config.get("firmware", "marlin"))
 

@@ -55,6 +55,27 @@ def test_version_header() -> None:
     ]
 
 
+def test_bottom_speed_only_changes_base_extrusion_moves() -> None:
+    params = dict(printSpeed=110, NumTests=1, layersTest=1)
+    old = _gcode(**params).split(";Layer 1\n", 1)[1]
+    new = _gcode(**params, bottomLayerSpeed=22.5)
+    assert "EXCLUDE_OBJECT_" not in new
+    base, tower = new.split(";Layer 1\n", 1)[1].split(";Layer 5\n")
+    old_base, old_tower = old.split(";Layer 5\n")
+    for line in base.splitlines():
+        if line.startswith("G1 ") and " X" in line and " E" in line:
+            assert line.startswith("G1 F1350 ")
+    assert base == old_base.replace("G1 F3300 ", "G1 F1350 ")
+    assert tower == old_tower
+    assert "G1 F6600 " in tower
+
+
+@pytest.mark.parametrize("speed", [0, -5, float("nan"), float("inf")])
+def test_invalid_bottom_speed(speed) -> None:
+    with pytest.raises(GenerationError):
+        _gcode(bottomLayerSpeed=speed)
+
+
 def test_start_movement_position() -> None:
     # dx=320 -> рафт стартует с (320/2-30, 320/2-38) = (130.0, 122.0).
     gcode = _gcode()

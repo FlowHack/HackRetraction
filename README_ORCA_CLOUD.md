@@ -12,6 +12,10 @@ The tower tests retraction at 16 positions around its perimeter. Each block of l
 
 When the plugin opens, it reads the available nozzle diameter, bed size, layer height, flow ratio, speeds and temperatures from the active preset. Use **Pull value** beside the start or end G-code field to load that script from the printer profile.
 
+**Bottom layer speed** controls the base and lettering on layers 1–4. Leave it blank to use half the tower print speed.
+
+For Klipper, the plugin defines the base outline before the start macro runs. To probe the print area, enable `[exclude_object]` in Klipper and call `BED_MESH_CALIBRATE ADAPTIVE=1` in your start macro.
+
 ### 🧮 Recommended parameters
 
 The plugin suggests starting retraction settings when it recognizes a Bowden or direct-drive extruder. Fill in any missing required values before generating the tower.

@@ -10,6 +10,7 @@ from hackretraction.engine import _HackRetractionEngine
 from hackretraction.engine.generator import generate_gcode
 from hackretraction.engine.params import _parse_printable_area, apply_placeholders, parse_gcode
 from hackretraction.errors import ExportError, ProfileError
+from hackretraction.i18n import I18N_COMMENTS
 
 
 def _engine():
@@ -122,6 +123,60 @@ def test_handle_generate_sets_gcode():
     assert msg["stats"]["tests"] == 5
     assert msg["stats"]["layers"] == 10
     assert engine._gcode is not None
+
+
+def test_klipper_profile_start_macro(monkeypatch):
+    template = (";M140 S0\n;M104 S0\nSTART_PRINT EXTRUDER_TEMP=[first_layer_temperature] "
+                "BED_TEMP=[first_layer_bed_temperature]")
+    params_mod, fake = _fake_orca({
+        "gcode_flavor": "klipper", "machine_start_gcode": template,
+        "nozzle_temperature": "200", "hot_plate_temp": "50",
+    })
+    monkeypatch.setattr(params_mod, "orca", fake)
+    engine = _engine()
+    messages = []
+    engine.set_post_sink(messages.append)
+    engine.handle_message({"type": "pull_gcode", "field": "startGcode"})
+    form = _full_params(startGcode=messages[-1]["gcode"], endGcode="END_PRINT",
+                        tempStarthotend=220, tempBed=60, dimensionX=225,
+                        dimensionY=225, NumTests=1, layersTest=1)
+    lines = _generate(engine, form)["gcode"].splitlines()
+    definition = ("EXCLUDE_OBJECT_DEFINE NAME=HackRetraction CENTER=112.50,108.50 "
+                  "POLYGON=[[82.50,74.50],[142.50,74.50],[142.50,142.50],[82.50,142.50]]")
+    commands = [definition, ";M140 S0", ";M104 S0", "START_PRINT EXTRUDER_TEMP=220 BED_TEMP=60",
+                "EXCLUDE_OBJECT_START NAME=HackRetraction", ";Layer 1", ";Layer 5",
+                "EXCLUDE_OBJECT_END NAME=HackRetraction", "END_PRINT"]
+    indices = [lines.index(cmd) for cmd in commands]
+    assert indices == sorted(indices)
+
+
+@pytest.mark.parametrize("lang", ["en", "ru", "sr"])
+def test_bottom_speed_import(lang):
+    params = _full_params(NumTests=1, layersTest=1, bottomLayerSpeed=21.5)
+    gcode = generate_gcode(params, "M104 S220", "", I18N_COMMENTS[lang])
+    assert parse_gcode(gcode)["bottomLayerSpeed"] == 21.5
+    # Older files end their inputs table immediately after the test count.
+    label = I18N_COMMENTS[lang]["bottom_speed"]
+    old_file = "\n".join(line for line in gcode.splitlines() if not line.startswith(";" + label))
+    engine = _engine()
+    engine.set_params(params)
+    engine.handle_message({"type": "load_gcode", "gcode": old_file})
+    loaded = engine.get_params()
+    assert loaded["bottomLayerSpeed"] is None
+    assert loaded["NumTests"] == 1
+
+
+def test_reset_switches_object_markers_with_profile(monkeypatch):
+    profile = {"gcode_flavor": "marlin"}
+    params_mod, fake = _fake_orca(profile)
+    monkeypatch.setattr(params_mod, "orca", fake)
+    engine = _engine()
+    form = _full_params(NumTests=1, layersTest=1)
+    for flavor in ("klipper", "marlin2"):
+        profile["gcode_flavor"] = flavor
+        engine.handle_message({"type": "reset"})
+        gcode = _generate(engine, form)["gcode"]
+        assert ("EXCLUDE_OBJECT_DEFINE" in gcode) == (flavor == "klipper")
 
 
 def test_handle_reset():

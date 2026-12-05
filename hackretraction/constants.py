@@ -21,6 +21,7 @@ DEFAULT_PARAMS: dict[str, float | int | str | None] = {
     # Печать
     "layerHeight": None,  # высота слоя, мм (подтягивается)
     "printSpeed": None,  # скорость печати, мм/с (подтягивается)
+    "bottomLayerSpeed": None,  # пустое поле — половина скорости печати
     "speedTravel": None,  # скорость перемещения, мм/с (подтягивается)
     "nozzleDiameter": None,  # диаметр сопла, мм (подтягивается)
     "filamentDiameter": None,  # диаметр филамента, мм
@@ -188,6 +189,8 @@ def default_start_gcode_for(firmware: str) -> str:
 # Плейсхолдеры OrcaSlicer, подставляемые генератором из параметров.
 # Ключ — плейсхолдер, значение — callable(params) -> строка.
 PLACEHOLDERS: dict[str, str] = {
+    "[first_layer_temperature]": "tempStarthotend",
+    "[first_layer_bed_temperature]": "tempBed",
     "[bed_temperature_initial_layer_single]": "tempBed",
     "[nozzle_temperature_initial_layer]": "tempStarthotend",
     "{print_bed_max[0]*0.5-50}": "dimensionX*0.5-50",

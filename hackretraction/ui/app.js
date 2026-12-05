@@ -143,6 +143,8 @@ function collectParams() {
       params[key] = el.value;
     } else if (raw !== "") {
       params[key] = Number(raw);
+    } else if (key === "bottomLayerSpeed") {
+      params[key] = null;
     } else if (STEP_KEYS.indexOf(key) >= 0) {
       /* Поля тройки всегда присутствуют: пустое → 0, иначе Python сохранит
          устаревшее значение из прошлой генерации (валидация пропускает их). */
@@ -238,7 +240,7 @@ function validateNumericFields() {
     var key = el.getAttribute("data-param");
     /* Поля тройки могут быть пустыми — их проверяет _validate_steps
        (ровно одно из трёх должно быть ненулевым). */
-    if (STEP_KEYS.indexOf(key) >= 0) continue;
+    if (STEP_KEYS.indexOf(key) >= 0 || key === "bottomLayerSpeed") continue;
     if (el.value.trim() === "") {
       empty.push({ key: key, label: fieldLabel(key) });
     }
@@ -706,8 +708,9 @@ function onMessage(msg) {
       updateResetButtons();
       break;
     case "gcode_pulled":
-      state.params = msg.params || {};
-      setFormValues(state.params);
+      var pulledField = document.querySelector('[data-param="' + msg.field + '"]');
+      if (pulledField) pulledField.value = msg.gcode;
+      state.params = collectParams();
       updateResetButtons();
       break;
     case "default_gcode_updated":

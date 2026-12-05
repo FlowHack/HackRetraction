@@ -30,6 +30,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from math import isfinite
 from typing import Dict, List, Tuple
 
 from ..errors import GenerationError
@@ -193,7 +194,7 @@ def _stroke_text(
     text: str,
     start_x: float,
     start_y: float,
-    ps: float,
+    feed: str,
     ts: float,
     start_retracted: bool = False,
     scale: float = 0.7,
@@ -250,12 +251,12 @@ def _stroke_text(
                 lines.append(f"G1 F{int(srs * 60)} E{_fmt(srd, 2)}")
                 is_retracted = False
 
-            # 5. Печатаем периметр буквы (50% от основной скорости)
+            # 5. Печатаем периметр буквы со скоростью нижних слоёв.
             for tx, ty in full_path[1:]:
                 dx, dy = tx - px, ty - py
                 dist = (dx**2 + dy**2) ** 0.5
                 lines.append(
-                    f"G1 F{int(ps * 60 / 2)} X{_fmt(tx, 2)} Y{_fmt(ty, 2)} "
+                    f"{feed} X{_fmt(tx, 2)} Y{_fmt(ty, 2)} "
                     f"E{_fmt(_e_value(params, dist), 5)}"
                 )
                 px, py = tx, ty
@@ -276,7 +277,7 @@ def _local_raft(
     y0: float,
     x1: float,
     y1: float,
-    ps: float,
+    feed: str,
     vertical: bool = False,
 ) -> float:
     """Локальная подложка под башней: зигзаг в ограниченной области.
@@ -284,11 +285,10 @@ def _local_raft(
     Режим M83 (относительная экструзия), перед началом — G92 E0.
     Каждая команда E — приращение текущего отрезка:
     _e_value(params, длина_линии) * 1.25, шаг 1 мм,
-    скорость ps*60/2 (как у общей подложки). vertical=True — линии
+    скорость как у общей подложки. vertical=True — линии
     идут по Y (как слой 2 общей подложки), иначе — по X (слой 1).
     Возвращает 0.0 (фиктивное значение, сигнатура сохранена).
     """
-    feed = f"G1 F{int(ps * 60 / 2)}"
     if not vertical:
         # Горизонтальные линии (по X), переходы по краю — 1 мм по Y
         ev_x_inc = _e_value(params, x1 - x0) * 1.25
@@ -389,6 +389,8 @@ def generate_gcode(
     start_gcode: str,
     end_gcode: str,
     comments: Dict[str, str] | None = None,
+    *,
+    firmware: str = "marlin",
 ) -> str:
     """Генерация полного gcode калибровочного куба.
 
@@ -400,6 +402,7 @@ def generate_gcode(
             плейсхолдерами) или пустая строка.
         comments: локализованные комментарии gcode (ключи как в
             EN_DEFAULT_COMMENTS). Если None — английские.
+        firmware: для Klipper добавить определение и границы объекта.
 
     Возвращает полный текст gcode (с финальным переводом строки).
     """
@@ -426,6 +429,13 @@ def generate_gcode(
     dx = float(params["dimensionX"])
     dy = float(params["dimensionY"])
     ps = float(params["printSpeed"])
+    bottom_speed = params.get("bottomLayerSpeed")
+    if bottom_speed is None:
+        bottom_feed = f"G1 F{int(ps * 60 / 2)}"
+    else:
+        if not isfinite(bottom_speed) or bottom_speed <= 0:
+            raise GenerationError("Скорость нижних слоёв должна быть больше нуля")
+        bottom_feed = f"G1 F{bottom_speed * 60:g}"
     nd = float(params["nozzleDiameter"])
     fd = float(params["filamentDiameter"])
     em = float(params["extrusionMultiplier"])
@@ -521,17 +531,11 @@ def generate_gcode(
     lines.append(f";{_c['extrusion_mult']} \t\t\t{em}")
     lines.append(f";{_c['layers_per_test']}                {lt}")
     lines.append(f";{_c['num_tests']}                {nt}")
+    if bottom_speed is not None:
+        lines.append(f";{_c['bottom_speed']}                {bottom_speed}")
     lines.append(";")
     lines.append(";")
 
-    # --- Start Gcode (из профиля принтера или дефолт) ---
-    lines.append(";" + _c["start_gcode"])
-    if start_gcode:
-        lines.append(start_gcode.strip())
-    lines.append(";")
-    lines.append(";")
-
-    # --- Start Movement (абсолютные координаты, G90) ---
     cx = dx / 2
     cy = dy / 2
 
@@ -547,6 +551,24 @@ def generate_gcode(
     raft_y1 = cy + 30.0
     # Низ выступает ровно под текст (текст заканчивается на cy-35.9)
     raft_y0 = cy - 38.0
+
+    if firmware == "klipper":
+        corners = ((raft_x0, raft_y0), (raft_x1, raft_y0),
+                   (raft_x1, raft_y1), (raft_x0, raft_y1))
+        polygon = ",".join(f"[{x:.2f},{y:.2f}]" for x, y in corners)
+        lines.append(
+            "EXCLUDE_OBJECT_DEFINE NAME=HackRetraction "
+            f"CENTER={cx:.2f},{(raft_y0 + raft_y1) / 2:.2f} POLYGON=[{polygon}]"
+        )
+
+    # Макрос старта уже может использовать контур для адаптивной сетки.
+    lines.append(";" + _c["start_gcode"])
+    if start_gcode:
+        lines.append(start_gcode.strip())
+    lines.append(";")
+    lines.append(";")
+    if firmware == "klipper":
+        lines.append("EXCLUDE_OBJECT_START NAME=HackRetraction")
 
     tower_x = cx - 25
     tower_y = cy - 25
@@ -575,20 +597,20 @@ def generate_gcode(
     y = raft_y0
     while y <= raft_y1:
         ev += ev_x_inc
-        lines.append(f"G1 F{int(ps * 60 / 2)} X{_fmt(raft_x1, 2)} Y{_fmt(y, 2)} E{_fmt(ev, 5)}")
+        lines.append(f"{bottom_feed} X{_fmt(raft_x1, 2)} Y{_fmt(y, 2)} E{_fmt(ev, 5)}")
         y += 1
         if y > raft_y1:
             break
         ev += ev_y_inc_1mm
-        lines.append(f"G1 F{int(ps * 60 / 2)} X{_fmt(raft_x1, 2)} Y{_fmt(y, 2)} E{_fmt(ev, 5)}")
+        lines.append(f"{bottom_feed} X{_fmt(raft_x1, 2)} Y{_fmt(y, 2)} E{_fmt(ev, 5)}")
 
         ev += ev_x_inc
-        lines.append(f"G1 F{int(ps * 60 / 2)} X{_fmt(raft_x0, 2)} Y{_fmt(y, 2)} E{_fmt(ev, 5)}")
+        lines.append(f"{bottom_feed} X{_fmt(raft_x0, 2)} Y{_fmt(y, 2)} E{_fmt(ev, 5)}")
         y += 1
         if y > raft_y1:
             break
         ev += ev_y_inc_1mm
-        lines.append(f"G1 F{int(ps * 60 / 2)} X{_fmt(raft_x0, 2)} Y{_fmt(y, 2)} E{_fmt(ev, 5)}")
+        lines.append(f"{bottom_feed} X{_fmt(raft_x0, 2)} Y{_fmt(y, 2)} E{_fmt(ev, 5)}")
 
     # Физический ретракт перед переездом на 2-й слой
     ev_retract = ev - srd
@@ -602,20 +624,20 @@ def generate_gcode(
     x = raft_x0
     while x <= raft_x1:
         ev += ev_y_inc
-        lines.append(f"G1 F{int(ps * 60 / 2)} X{_fmt(x, 2)} Y{_fmt(raft_y1, 2)} E{_fmt(ev, 5)}")
+        lines.append(f"{bottom_feed} X{_fmt(x, 2)} Y{_fmt(raft_y1, 2)} E{_fmt(ev, 5)}")
         x += 1
         if x > raft_x1:
             break
         ev += ev_x_inc_1mm
-        lines.append(f"G1 F{int(ps * 60 / 2)} X{_fmt(x, 2)} Y{_fmt(raft_y1, 2)} E{_fmt(ev, 5)}")
+        lines.append(f"{bottom_feed} X{_fmt(x, 2)} Y{_fmt(raft_y1, 2)} E{_fmt(ev, 5)}")
 
         ev += ev_y_inc
-        lines.append(f"G1 F{int(ps * 60 / 2)} X{_fmt(x, 2)} Y{_fmt(raft_y0, 2)} E{_fmt(ev, 5)}")
+        lines.append(f"{bottom_feed} X{_fmt(x, 2)} Y{_fmt(raft_y0, 2)} E{_fmt(ev, 5)}")
         x += 1
         if x > raft_x1:
             break
         ev += ev_x_inc_1mm
-        lines.append(f"G1 F{int(ps * 60 / 2)} X{_fmt(x, 2)} Y{_fmt(raft_y0, 2)} E{_fmt(ev, 5)}")
+        lines.append(f"{bottom_feed} X{_fmt(x, 2)} Y{_fmt(raft_y0, 2)} E{_fmt(ev, 5)}")
 
     # Переход рафт → буквы (слой 3): физический ретракт → G0 XY → G0 Z
     ev_retract = ev - srd
@@ -631,7 +653,7 @@ def generate_gcode(
     # Сопло входит втянутым (start_retracted=True) и остаётся втянутым
     # после последнего штриха — переезд к подложке безопасен
     _stroke_text(
-        lines, params, FRONT_LABEL, text_x, text_y, ps, ts,
+        lines, params, FRONT_LABEL, text_x, text_y, bottom_feed, ts,
         start_retracted=True, scale=text_scale,
     )
 
@@ -642,7 +664,7 @@ def generate_gcode(
     # иначе первая линия подложки печатается «вхолостую»
     lines.append(f"G1 F{int(srs * 60)} E{_fmt(srd, 2)}")
     lines.append(f";{_c['layer']} 3{_c['local_raft']}")
-    _local_raft(lines, params, lraft_x0, lraft_y0, lraft_x1, lraft_y1, ps)
+    _local_raft(lines, params, lraft_x0, lraft_y0, lraft_x1, lraft_y1, bottom_feed)
 
     # --- Слой 4: буквы → переезд → локальная подложка ---
     # Переход локальная подложка → буквы (слой 4): ретракт → G0 XY → G0 Z
@@ -651,7 +673,7 @@ def generate_gcode(
     lines.append(f"G0 F{int(ts) * 60} Z{_fmt(lh * 4, 2)}")
     lines.append(f";{_c['layer']} 4 (Text)")
     _stroke_text(
-        lines, params, FRONT_LABEL, text_x, text_y, ps, ts,
+        lines, params, FRONT_LABEL, text_x, text_y, bottom_feed, ts,
         start_retracted=True, scale=text_scale,
     )
 
@@ -662,7 +684,7 @@ def generate_gcode(
     # иначе первая линия подложки печатается «вхолостую»
     lines.append(f"G1 F{int(srs * 60)} E{_fmt(srd, 2)}")
     lines.append(f";{_c['layer']} 4{_c['local_raft']}")
-    _local_raft(lines, params, lraft_x0, lraft_y0, lraft_x1, lraft_y1, ps, vertical=True)
+    _local_raft(lines, params, lraft_x0, lraft_y0, lraft_x1, lraft_y1, bottom_feed, vertical=True)
 
     # --- Переход локальная подложка → башня (слой 5) ---
     lines.append(f"G1 F{int(srs * 60)} E-{_fmt(srd, 2)}")
@@ -687,6 +709,8 @@ def generate_gcode(
             layer += 1
 
     # --- End Game (из профиля принтера или дефолт) ---
+    if firmware == "klipper":
+        lines.append("EXCLUDE_OBJECT_END NAME=HackRetraction")
     if end_gcode:
         lines.append(end_gcode.strip())
 

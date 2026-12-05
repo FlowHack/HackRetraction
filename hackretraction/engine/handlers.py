@@ -96,7 +96,7 @@ class HandlersMixin(ParamsMixin, ExportMixin):
             return
         start, end = self.resolved_start_end(params)
         comments = I18N_COMMENTS.get(self.comment_lang)
-        gcode = generate_gcode(params, start, end, comments)
+        gcode = generate_gcode(params, start, end, comments, firmware=self.firmware)
         self._gcode = gcode
         self._post(
             {
@@ -124,7 +124,7 @@ class HandlersMixin(ParamsMixin, ExportMixin):
                 continue
             # Поля тройки (инкременты) проверяются отдельно в _validate_steps:
             # они могут быть пустыми (по умолчанию только одно заполнено).
-            if key in _STEP_KEYS:
+            if key in _STEP_KEYS or (key == "bottomLayerSpeed" and incoming.get(key) is None):
                 continue
             value = incoming.get(key)
             if value is None or str(value).strip() == "":
@@ -208,15 +208,12 @@ class HandlersMixin(ParamsMixin, ExportMixin):
         """Сброс: подтягиваемые из профиля значения — заново из профиля,
         остальные — к дефолтам. Если профиль недоступен — всё к дефолтам."""
         result = self.pull_from_profile()
-        params = dict(DEFAULT_PARAMS)
+        self.reset_params()
         if result["ok"]:
-            params.update(result["params"])
-            self.apply_extruder_presets(params, result["extruder"])
-            self.set_start_end_gcode(result["start_gcode"], result["end_gcode"])
+            self._apply_pull_result(result)
         else:
             self.set_start_end_gcode("", "")
-        self.set_params(params)
-        self._recommended = self._compute_recommended(result) if result["ok"] else {}
+            self._recommended = {}
         params = dict(self.get_params())
         start, end = self._default_gcode(params)
         params["startGcode"] = params.get("startGcode") or start
@@ -381,8 +378,8 @@ class HandlersMixin(ParamsMixin, ExportMixin):
     def _on_pull_gcode(self, message: Dict[str, Any]) -> None:
         """Кнопка «Подтянуть значение»: подтягивает gcode из профиля в поле.
 
-        Если в профиле gcode пустой — поле очищается. Плейсхолдеры
-        подставляются из текущих значений формы.
+        Плейсхолдеры остаются редактируемыми до генерации, когда известны
+        окончательные температуры и размеры стола.
         """
         field = str(message.get("field", ""))
         if field not in ("startGcode", "endGcode"):
@@ -392,14 +389,7 @@ class HandlersMixin(ParamsMixin, ExportMixin):
         if not result["ok"]:
             self._post({"type": "status", "key": "status.pull_fail"})
             return
-        raw = result["start_gcode"] if field == "startGcode" else result["end_gcode"]
-        incoming = message.get("params")
-        base = (
-            {**self.get_params(), **incoming}
-            if isinstance(incoming, dict)
-            else self.get_params()
-        )
-        value = apply_placeholders(raw, base) if raw else ""
+        value = result["start_gcode"] if field == "startGcode" else result["end_gcode"]
         params = self.get_params()
         params[field] = value
         self.set_params(params)

@@ -60,6 +60,8 @@ def _to_float(value: Any) -> Optional[float]:
 # Лямбды возвращают None, если параметр не подтянут (None/отсутствует) —
 # такой плейсхолдер остаётся в gcode как есть (см. apply_placeholders).
 _PLACEHOLDER_FUNCS: Dict[str, Any] = {
+    "[first_layer_temperature]": lambda p: p.get("tempStarthotend"),
+    "[first_layer_bed_temperature]": lambda p: p.get("tempBed"),
     "[bed_temperature_initial_layer_single]": lambda p: p.get("tempBed"),
     "[nozzle_temperature_initial_layer]": lambda p: p.get("tempStarthotend"),
     "{print_bed_max[0]*0.5-50}": lambda p: (
@@ -133,10 +135,23 @@ def parse_gcode(text: str) -> Dict[str, Any]:
     if start is None:
         raise ProfileError("Не найдена секция «All inputs» в gcode")
 
-    params: Dict[str, Any] = {}
+    params: Dict[str, Any] = {"bottomLayerSpeed": None}
     pos = 0
     for line in lines[start:]:
+        label = line.strip().removeprefix(";").strip()
         if pos >= len(_ALL_INPUTS_ORDER):
+            # Новая строка добавлена в конец таблицы. В старых файлах
+            # сразу после числа тестов идёт разделитель секций.
+            parts = label.rsplit(maxsplit=1)
+            if len(parts) == 2 and parts[0] in {
+                table["bottom_speed"] for table in I18N_COMMENTS.values()
+            }:
+                try:
+                    params["bottomLayerSpeed"] = float(parts[1])
+                except ValueError as exc:
+                    raise ProfileError("Некорректная скорость нижних слоёв") from exc
+            break
+        if not line.lstrip().startswith(";") or (pos and not label):
             break
         match = re.search(r"(-?\d+(?:\.\d+)?)\s*$", line)
         if match:
