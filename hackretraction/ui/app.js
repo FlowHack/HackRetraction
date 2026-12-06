@@ -75,7 +75,7 @@ function buildForm(ui, params) {
       html += '<button type="button" class="btn-reset-param" data-reset-param="' +
         key + '" title="' + esc(tip("t.reset_param")) + '">&#10227;</button>';
       html += '<label title="' + esc(label) + '">' + esc(label) + "</label>";
-      /* «Вопросик» рендерится всегда (занимает колонку сетки), но пустой data-tip
+      /* «Вопросик» рендерится всегда (занимает колонку сетки), но пустой title
          тултип не показывает — так поля выровнены по колонкам. */
       html += '<span class="tip" title="' + esc(tipText) + '">' +
         (tipText ? "?" : "") + "</span>";
@@ -610,18 +610,10 @@ function applyStepLock(params) {
       input.value = "0";
       params[key] = 0;
     }
-    var tipEl = input.parentElement.querySelector(".tip");
+    var tipEl = input.closest(".field").querySelector(".tip");
     if (tipEl) {
-      if (locked) {
-        tipEl.setAttribute(
-          "data-tip",
-          tip("t.locked").replace("{param}", label("p." + active))
-        );
-        tipEl.classList.add("locked");
-      } else {
-        tipEl.setAttribute("data-tip", tip("t." + key));
-        tipEl.classList.remove("locked");
-      }
+      tipEl.title = locked ? tip("t.locked").replace("{param}", label("p." + active)) : tip("t." + key);
+      tipEl.classList.toggle("locked", locked);
     }
     /* Тултип и визуал на самом поле (.input-wrap) при блокировке. */
     var wrap = input.parentElement; /* .input-wrap */
