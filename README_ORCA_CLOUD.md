@@ -1,12 +1,12 @@
-HackRetraction is an OrcaSlicer plugin that generates a smart retraction calibration tower with recommended parameters calculated automatically for your profile.
-
-The test is built from blocks: each new block or perimeter dot uses slightly different values, so you can find the perfect balance between stringing and underextrusion.
+HackRetraction generates a retraction tower in OrcaSlicer. Compare 16 distances per block to find the shortest retraction that prevents stringing without leaving gaps.
 
 ## ✨ Features
 
 ### 🧪 Retraction calibration test
 
-The tower tests retraction at 16 positions around its perimeter. Each block of layers changes one further setting of your choice — retraction speed, nozzle temperature or fan speed.
+Retraction distance increases around the perimeter. Between blocks, you can vary retraction speed, nozzle temperature or fan speed.
+
+The test is based on Karl Johnson’s [Calibration Generator](https://github.com/prahjister/Calibration-Generator). You can also find the link under **Source project** and in the G-code header.
 
 ### ⚙️ Profile integration
 
@@ -30,11 +30,11 @@ Only one incremental parameter can be non-zero at a time (retraction speed, temp
 
 ### 💾 Export
 
-After "Generate GCODE" choose between copying to the clipboard or saving to a file. The save dialog suggests a full path. To change it, enter an existing folder and a file name. Choose **Replace file** to confirm an overwrite. Loading a generated file restores the numeric settings in its parameter table. The table excludes travel speed and the start and end G-code scripts.
+Select **Generate GCODE**, then **Copy GCODE** or **Save to file**. The save dialog suggests a full path. To change it, enter an existing folder and a file name. Choose **Replace file** to confirm an overwrite. **Load GCODE** restores the numeric settings from a generated file’s parameter table. The table excludes travel speed and the start and end G-code scripts.
 
 ### ❓ Built-in help
 
-The red "?" button opens the calibration guide. Choose **How to choose a retraction distance** beside the preview to jump to the worked example.
+The **?** button opens three sections — **Before printing**, **Read the tower** and **Troubleshooting**. Choose **How to choose a retraction distance** beside the preview to jump to the worked example.
 
 ### 🎨 Settings
 
@@ -46,13 +46,11 @@ Theme (auto/dark/light), font size and family, interface language (English, Russ
 
 ![Settings](https://raw.githubusercontent.com/FlowHack/HackRetraction/master/assets/screenshot_settings.png)
 
-![Help](https://raw.githubusercontent.com/FlowHack/HackRetraction/master/assets/screenshot_help.png)
+![Calibration guide with your test settings](https://raw.githubusercontent.com/FlowHack/HackRetraction/master/assets/screenshot_help.png)
 
 ## 📦 Installation
 
-Subscribe to the plugin on this page.
-
-After subscribing, the plugin appears in the plugin list in OrcaSlicer (Plugins dialog) and is ready to use.
+Subscribe on this page, then install HackRetraction from **File → Plugins** in OrcaSlicer.
 
 ## 🚀 Usage
 
@@ -63,9 +61,10 @@ After subscribing, the plugin appears in the plugin list in OrcaSlicer (Plugins 
 ### 🛠️ How to run the calibration
 
 1. Check the selected profiles and fill in any missing required fields. The plugin starts with the active OrcaSlicer profiles and the first filament slot. **Reset** restores the current OrcaSlicer selections and replaces your form edits.
-2. Test only **ONE** incremental parameter at a time. Leave the step (increment) non-zero only for retraction speed, temperature **or** fan. Set the other steps to 0.
-3. Click **"Generate GCODE"** and choose **"Copy to clipboard"** or **"Save to file"**.
-4. Send the file to print. If anything is unclear — press the red **"?"** button: the built-in help explains the whole workflow.
+2. Choose a starting distance and an increment in steps of 0.01 mm. The last position uses the starting distance plus 15 increments. Include your profile’s retraction distance in this range.
+3. To compare blocks, set a non-zero increment for just one parameter — retraction speed, nozzle temperature or fan speed. Open **?** and check the ranges and block height under **Your test settings**.
+4. Check the temperatures in the start G-code, then select **Generate GCODE** and choose **Copy GCODE** or **Save to file**.
+5. Print the tower and open **How to choose a retraction distance** below the preview.
 
 ### 🔍 How to read the tower
 
@@ -73,9 +72,3 @@ After subscribing, the plugin appears in the plugin list in OrcaSlicer (Plugins 
 - **Side view (parameters by height):** each vertical segment of the tower is printed with its own unique settings (speed, temperature or fan), changing block by block.
 
 Face the HACKRETRACTION label. For a test starting at 0.8 mm with a 0.1 mm step, the front positions read 0.8, 0.9, 1.0 and 1.1 mm from left to right. Compare them within one height block. If the first two have strings and the other two are clean with no gaps, try the shorter clean distance, 1.0 mm. Find that block in the side preview and check your result on a small print using the same settings. If the whole front face has defects, inspect the other 12 positions at the same height.
-
-### 💡 Pro tips
-
-- **Direct Drive extruders:** short retraction. Set the retraction step to 0.1–0.25 mm.
-- **Bowden extruders:** keep the starting retraction at 0.5 mm and the step at 0.5 mm.
-- **Fan:** less cooling usually gives better results on this test.

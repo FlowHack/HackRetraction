@@ -169,6 +169,7 @@ activemq-data/
 .env
 .envrc
 .venv
+/.venv-qa/
 env/
 venv/
 ENV/
@@ -241,3 +242,11 @@ __marimo__/
 
 # Исходники превью (в репозитории не нужны)
 assets/source_preview.png
+
+# Serena MCP
+.serena/
+
+# Local AI development tools
+/.agents/
+/PROJECT_MAP.md
+/.ignore
