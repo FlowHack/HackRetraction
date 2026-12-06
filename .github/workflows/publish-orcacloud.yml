@@ -85,7 +85,8 @@ jobs:
             --rawfile description "$DESCRIPTION_FILE" --arg description_path "$DESCRIPTION_FILE" \
             '{version: $version, changelog: $changelog, description: $description, description_path: $description_path}')"
 
-          args=(-F "metadata=$metadata")
+          # С -F curl разбирает «;» в Markdown как разделитель параметров формы.
+          args=(--form-string "metadata=$metadata")
           shopt -s nullglob
           for file in dist/*.whl; do
             args+=(-F "files=@$file")
