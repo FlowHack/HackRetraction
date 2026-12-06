@@ -122,18 +122,53 @@ function buildForm(ui, params) {
   updateResetButtons();
 }
 
-function renderProfileSummary(sources, imported) {
+function updateProfiles(msg) {
+  state.profileSources = msg.profile_sources || {};
+  state.profileOptions = msg.profile_options || {};
+  state.imported = !!msg.imported_params;
+  renderProfileSummary();
+}
+
+function renderProfileSummary() {
   var box = document.getElementById("profile-summary");
   box.textContent = "";
-  var title = document.createElement("strong");
-  title.textContent = text("profile.title");
-  box.appendChild(title);
   ["printer", "filament", "process"].forEach(function (key) {
+    var source = state.profileSources[key];
+    var choices = state.profileOptions[key] || [];
+    var editable = choices.length > 1;
+    var hint = text(editable ? "profile.choose" : choices.length ? "profile.single" : "profile.unknown");
     var row = document.createElement("div");
-    row.textContent = text("profile." + key) + " · " + ((sources && sources[key]) || text("profile.unknown"));
+    row.className = "field";
+    var label = document.createElement("label");
+    label.htmlFor = "profile-" + key;
+    label.textContent = text("profile." + key);
+    row.appendChild(label);
+    var tip = document.createElement("span");
+    tip.className = editable ? "tip" : "tip locked";
+    tip.title = hint;
+    tip.textContent = "?";
+    row.appendChild(tip);
+    var field = document.createElement(editable ? "select" : "input");
+    field.id = label.htmlFor;
+    if (editable) {
+      if (!source) field.add(new Option(text("profile.unknown"), "", true, true));
+      choices.forEach(function (name) { field.add(new Option(name, name)); });
+      field.value = source || "";
+      field.title = source || hint;
+      field.addEventListener("change", function () {
+        if (!field.value || field.value === source) return;
+        box.querySelectorAll("select").forEach(function (select) { select.disabled = true; });
+        post({ type: "select_profile", kind: key, name: field.value, params: collectParams() });
+      });
+    } else {
+      field.readOnly = true;
+      field.value = source || choices[0] || text("profile.unknown");
+      field.title = field.value + "\n" + hint;
+    }
+    row.appendChild(field);
     box.appendChild(row);
   });
-  if (imported) {
+  if (state.imported) {
     var note = document.createElement("div");
     note.textContent = text("profile.imported");
     box.appendChild(note);
@@ -679,8 +714,7 @@ function onMessage(msg) {
       state.recommended = msg.recommended || {};
       state.settings = msg.settings || {};
       state.defaultExportPath = msg.default_export_path;
-      state.profileSources = msg.profile_sources;
-      renderProfileSummary(state.profileSources, msg.imported_params);
+      updateProfiles(msg);
       state.defaultStartGcode = msg.default_start_gcode || "";
       state.defaultEndGcode = msg.default_end_gcode || "";
       applyTexts();
@@ -702,21 +736,9 @@ function onMessage(msg) {
       }
       break;
     case "pulled":
-      state.profileSources = msg.profile_sources;
-      renderProfileSummary(state.profileSources, false);
-      state.params = msg.params || {};
-      state.recommended = msg.recommended || {};
-      state.defaultStartGcode = msg.default_start_gcode || "";
-      state.defaultEndGcode = msg.default_end_gcode || "";
-      setFormValues(state.params);
-      applyStepLock(state.params);
-      updateResetButtons();
-      renderPreview(state.params);
-      showToast(msg.status || "status.pull_ok");
-      break;
     case "reset":
-      state.profileSources = msg.profile_sources;
-      renderProfileSummary(state.profileSources, false);
+      updateProfiles(msg);
+      state.settings = msg.settings || state.settings;
       state.params = msg.params || {};
       state.recommended = msg.recommended || {};
       state.defaultStartGcode = msg.default_start_gcode || "";
@@ -725,7 +747,7 @@ function onMessage(msg) {
       applyStepLock(state.params);
       updateResetButtons();
       renderPreview(state.params);
-      showToast(msg.status || "status.reset_ok");
+      showToast(msg.status || (msg.type === "reset" ? "status.reset_ok" : "status.pull_ok"));
       break;
     case "default_gcode_set":
       state.params = msg.params || {};
@@ -753,7 +775,8 @@ function onMessage(msg) {
       state.defaultEndGcode = msg.end_gcode || "";
       break;
     case "loaded":
-      renderProfileSummary(state.profileSources, true);
+      state.imported = true;
+      renderProfileSummary();
       state.params = msg.params || {};
       setFormValues(state.params);
       applyStepLock(state.params);
@@ -779,6 +802,7 @@ function onMessage(msg) {
       }
       break;
     case "status":
+      if (msg.key === "status.pull_fail") renderProfileSummary();
       if (msg.key === "status.saved") closeSave();
       if (msg.key === "status.save_failed") {
         resetOverwrite();
@@ -793,6 +817,7 @@ function onMessage(msg) {
       }
       break;
     case "error":
+      if (document.querySelector("#profile-summary select:disabled")) renderProfileSummary();
       showToast("status.error", { error: msg.message });
       break;
   }
@@ -893,10 +918,11 @@ function bindFileInput() {
 function bindSections() {
   var heads = document.querySelectorAll(".sec-head");
   for (var i = 0; i < heads.length; i++) {
-    heads[i].addEventListener("click", function () {
+    heads[i].onclick = function () {
       var sec = this.parentElement;
       sec.classList.toggle("collapsed");
-    });
+      this.setAttribute("aria-expanded", String(!sec.classList.contains("collapsed")));
+    };
   }
 }
 

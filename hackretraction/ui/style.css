@@ -243,13 +243,13 @@ body :is(div, span, p, label, h1, h2, h3, h4, h5, h6, ul, ol, li, strong, em, a)
 }
 
 /* --- Поля параметров --- */
-.profile-summary {
-  margin-bottom: 10px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
+.tower-guide {
+  align-self: center;
+  flex-shrink: 0;
+  max-width: calc(100% - 16px);
+  margin: 8px 0 12px;
+  white-space: normal;
 }
-.profile-summary strong { display: block; }
-.tower-guide { align-self: flex-start; margin-bottom: 8px; white-space: normal; }
 .save-fields { display: grid; gap: 8px; }
 .save-fields input {
   min-width: 0;
@@ -286,6 +286,29 @@ body :is(div, span, p, label, h1, h2, h3, h4, h5, h6, ul, ol, li, strong, em, a)
   transition: transform 0.15s;
   color: var(--muted);
 }
+button.sec-head {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  text-align: left;
+}
+#profile-summary .field {
+  display: grid;
+  grid-template-columns: 6em auto minmax(0, 1fr);
+}
+#profile-summary select, #profile-summary input {
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--input-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.9em;
+  text-overflow: ellipsis;
+}
+#profile-summary input[readonly] { cursor: help; }
 .sec.collapsed .chevron { transform: rotate(-90deg); }
 .sec-body { padding: 6px 10px; }
 .sec.collapsed .sec-body { display: none; }

@@ -63,6 +63,7 @@ KEY_SECTIONS: dict[str, str] = {
     "machine_end_gcode": "printers",
     "printer_extruder_id": "printers",
     "printer_extruder_variant": "printers",
+    "extruder_type": "printers",
     "filament_flow_ratio": "filaments",
     "filament_diameter": "filaments",
     "nozzle_temperature": "filaments",

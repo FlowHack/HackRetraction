@@ -11,7 +11,6 @@ from typing import Any, Dict, Optional
 from ..constants import (
     DEFAULT_END_GCODE,
     DEFAULT_PARAMS,
-    EXTRUDER_PRESETS,
     default_start_gcode_for,
 )
 from ..errors import ExportError, ExportTargetExists, ProfileError
@@ -66,6 +65,7 @@ class HandlersMixin(ParamsMixin, ExportMixin):
             {
                 "type": "state",
                 "profile_sources": self._profile_sources,
+                "profile_options": self._profile_options,
                 "imported_params": self._imported_params,
                 "default_export_path": self.default_export_path(),
                 "params": params,
@@ -189,23 +189,59 @@ class HandlersMixin(ParamsMixin, ExportMixin):
     # --- Профиль ---
 
     def _on_pull(self, _message: Dict[str, Any]) -> None:
-        result = self.pull_from_profile()
+        result = self.pull_from_profile(list_options=True)
         if not result["ok"]:
             self._post({"type": "status", "key": "status.pull_fail"})
             return
         self._apply_pull_result(result)
+        self._post_profile("pulled", result)
+
+    def _on_select_profile(self, message: Dict[str, Any]) -> None:
+        """Новый набор профилей действует только в текущем движке плагина."""
+        kind = str(message.get("kind", ""))
+        name = message.get("name")
+        incoming = message.get("params")
+        if name not in self._profile_options.get(kind, ()) or not isinstance(incoming, dict):
+            self._post({"type": "status", "key": "status.pull_fail"})
+            return
+        selection = {**self._profile_sources, kind: name}
+        result = self.pull_from_profile(selection)
+        if not result["ok"]:
+            self._post({"type": "status", "key": "status.pull_fail"})
+            return
+
+        params = {key: incoming.get(key) for key in DEFAULT_PARAMS}
+        old_defaults = self._default_gcode(self.get_params())
+        defaults = self._default_gcode({**self.get_params(), **incoming})
+        previous = self.get_start_end_gcode()
+        macros = (result["start_gcode"], result["end_gcode"])
+        for index, field in enumerate(_STRING_PARAM_KEYS):
+            if params[field] in (old_defaults[index], defaults[index]):
+                params[field] = ""
+            elif kind == "printer" and previous[index] and params[field] == previous[index]:
+                params[field] = macros[index]
+        self._manual_profiles = selection
+        self._update_recommendations(params, result)
+        if kind == "printer" and result.get("firmware"):
+            self.config["firmware"] = result["firmware"]
+        self._post_profile("pulled", result)
+
+    def _post_profile(self, event: str, result: Dict[str, Any]) -> None:
         params = dict(self.get_params())
         start, end = self._default_gcode(params)
         params["startGcode"] = params.get("startGcode") or start
         params["endGcode"] = params.get("endGcode") or end
         self._post(
             {
-                "type": "pulled",
+                "type": event,
                 "profile_sources": self._profile_sources,
+                "profile_options": self._profile_options,
+                "imported_params": self._imported_params,
+                "settings": self.get_settings(),
                 "params": params,
                 "recommended": self.get_recommended(),
                 "extruder": result["extruder"],
-                "status": "status.pull_ok",
+                "status": "status.reset_ok" if event == "reset" else "status.pull_ok",
                 "default_start_gcode": start,
                 "default_end_gcode": end,
             }
@@ -214,7 +250,8 @@ class HandlersMixin(ParamsMixin, ExportMixin):
     def _on_reset(self, _message: Dict[str, Any]) -> None:
         """Сброс: подтягиваемые из профиля значения — заново из профиля,
         остальные — к дефолтам. Если профиль недоступен — всё к дефолтам."""
-        result = self.pull_from_profile()
+        self._manual_profiles = {}
+        result = self.pull_from_profile(list_options=True)
         self.reset_params()
         if result["ok"]:
             self._apply_pull_result(result)
@@ -222,22 +259,9 @@ class HandlersMixin(ParamsMixin, ExportMixin):
             self.set_start_end_gcode("", "")
             self._recommended = {}
             self._profile_sources = {}
+            self._profile_options = {}
             self._imported_params = False
-        params = dict(self.get_params())
-        start, end = self._default_gcode(params)
-        params["startGcode"] = params.get("startGcode") or start
-        params["endGcode"] = params.get("endGcode") or end
-        self._post(
-            {
-                "type": "reset",
-                "profile_sources": self._profile_sources,
-                "params": params,
-                "recommended": self.get_recommended(),
-                "status": "status.reset_ok",
-                "default_start_gcode": start,
-                "default_end_gcode": end,
-            }
-        )
+        self._post_profile("reset", result)
 
     # --- G-code по умолчанию ---
 
@@ -363,7 +387,7 @@ class HandlersMixin(ParamsMixin, ExportMixin):
         обновляются новыми подтянутыми значениями; пользовательские правки
         сохраняются. Вне Orca — только пересчёт дефолтных gcode.
         """
-        result = self.pull_from_profile()
+        result = self.pull_from_profile(list_options=True)
         params: Dict[str, Any] = {}
         for key in DEFAULT_PARAMS:
             if isinstance(incoming, dict) and key in incoming:
@@ -371,18 +395,20 @@ class HandlersMixin(ParamsMixin, ExportMixin):
             else:
                 params[key] = None
         if result["ok"]:
-            rec = self._recommended
-            self._profile_sources = result.get("sources", {})
-            for key, value in result["params"].items():
-                if params.get(key) == rec.get(key):
-                    params[key] = value
-            preset = EXTRUDER_PRESETS.get(result["extruder"])
-            if preset:
-                for key, value in preset.items():
-                    if params.get(key) == rec.get(key):
-                        params[key] = value
-            self.set_start_end_gcode(result["start_gcode"], result["end_gcode"])
-            self._recommended = self._compute_recommended(result)
+            self._update_recommendations(params, result)
+        else:
+            self.set_params(params)
+
+    def _update_recommendations(self, params: Dict[str, Any], result: Dict[str, Any]) -> None:
+        """Заменить только исходные рекомендации, включая исчезнувшие значения."""
+        recommended = self._compute_recommended(result)
+        for key in self._recommended.keys() | recommended.keys():
+            if params.get(key) == self._recommended.get(key):
+                params[key] = recommended.get(key)
+        self._profile_sources = result["sources"]
+        self._profile_options = result.get("options", self._profile_options)
+        self.set_start_end_gcode(result["start_gcode"], result["end_gcode"])
+        self._recommended = recommended
         self.set_params(params)
 
     # --- Подтяжка gcode из профиля в поле ---

@@ -36,11 +36,13 @@ def _fmt_val(value: float) -> str:
     return str(value)
 
 
+_COLLECTIONS = {"printer": "printers", "filament": "filaments", "process": "prints"}
+
+
 def _profile_sources(bundle: Any) -> dict[str, str]:
     """Names for the same bundle and first filament slot used by numeric inputs."""
     names = {}
-    for key, collection in (("printer", "printers"), ("filament", "filaments"),
-                            ("process", "prints")):
+    for key, collection in _COLLECTIONS.items():
         try:
             if key == "filament" and hasattr(bundle, "current_filament_preset_names"):
                 slots = bundle.current_filament_preset_names()
@@ -56,6 +58,30 @@ def _profile_sources(bundle: Any) -> dict[str, str]:
         except (AttributeError, IndexError, TypeError, RuntimeError) as exc:
             _LOGGER.debug("Could not read %s preset name: %s", key, exc)
     return names
+
+
+def _profile_options(bundle: Any, sources: dict[str, str]) -> dict[str, list[str]]:
+    """Видимые пресеты Orca и активные профили, включая встроенные в проект."""
+    options = {}
+    for key, section in _COLLECTIONS.items():
+        names = set()
+        if sources.get(key):
+            names.add(sources[key])
+        try:
+            collection: Any = getattr(bundle, section, None)
+            if hasattr(collection, "preset_names"):
+                presets = (collection.find_preset(name) for name in collection.preset_names())
+            elif hasattr(collection, "size"):
+                presets = (collection.preset(i) for i in range(collection.size()))
+            else:
+                presets = ()
+            for preset in presets:
+                if preset and getattr(preset, "is_visible", True) and preset.name:
+                    names.add(preset.name)
+        except (AttributeError, IndexError, RuntimeError, TypeError, ValueError) as exc:
+            _LOGGER.debug("Не удалось перечислить профили %s: %s", section, exc)
+        options[key] = sorted(names, key=str.casefold)
+    return options
 
 
 def _to_float(value: Any) -> Optional[float]:
@@ -215,7 +241,9 @@ def _parse_printable_area(area: Any) -> Optional[tuple[float, float]]:
 class ParamsMixin(CoreMixin):
     """Подтягивание параметров, стартового/конечного gcode и типа экструдера."""
 
-    def pull_from_profile(self) -> Dict[str, Any]:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+    def pull_from_profile(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+        self, selection: dict[str, str] | None = None, *, list_options: bool = False
+    ) -> Dict[str, Any]:
         """Подтягивает параметры и gcode из профиля принтера (если Orca есть).
 
         Возвращает dict: params (подтянутые значения), start_gcode, end_gcode,
@@ -235,9 +263,25 @@ class ParamsMixin(CoreMixin):
 
         try:
             bundle = orca.host.preset_bundle()  # type: ignore[attr-defined]
-            result["sources"] = _profile_sources(bundle)
+            sources = _profile_sources(bundle)
+            if list_options:
+                result["options"] = _profile_options(bundle, sources)
+            chosen = self._manual_profiles if selection is None else selection
+            overrides = {}
+            for kind, name in chosen.items():
+                if sources.get(kind) == name:
+                    continue
+                section = _COLLECTIONS[kind]
+                preset = getattr(bundle, section).find_preset(name)
+                if preset is None:
+                    raise ProfileError(f"Профиль недоступен: {name}")
+                overrides[section] = preset
+            result["sources"] = {**sources, **chosen}
 
             def _getv(key: str) -> Any:
+                preset = overrides.get(KEY_SECTIONS[key])
+                if preset is not None:
+                    return self._preset_chain_value(bundle, key, preset)
                 # merged-конфиг всего пресета (printer+filament+print), а не
                 # только секции printers — иначе filament/print ключи не видны.
                 value = bundle.full_config_value(key)
@@ -252,7 +296,7 @@ class ParamsMixin(CoreMixin):
                     except (AttributeError, KeyError, RuntimeError, TypeError, ValueError) as exc:
                         _LOGGER.debug("Нет параметра %s в профиле: %s", preset_key, exc)
                         num = None
-                    if num is None:
+                    if num is None and KEY_SECTIONS[preset_key] not in overrides:
                         # Резервный проход по цепочке наследования пресета.
                         try:
                             num = _to_float(self._preset_chain_value(bundle, preset_key))
@@ -332,7 +376,7 @@ class ParamsMixin(CoreMixin):
             result["ok"] = False
         return result
 
-    def _preset_chain_value(self, bundle: Any, key: str) -> Any:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+    def _preset_chain_value(self, bundle: Any, key: str, preset: Any = None) -> Any:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
         """Ищет значение ключа по цепочке наследования пресета (текущий → родитель → ...).
 
         Возвращает первое непустое значение или None. Секция определяется по KEY_SECTIONS.
@@ -344,9 +388,10 @@ class ParamsMixin(CoreMixin):
             collection = getattr(bundle, section, None)
             if collection is None:
                 return None
-            preset = getattr(collection, "get_selected_preset", None)
-            if callable(preset):
-                preset = preset()
+            if preset is None:
+                preset = getattr(collection, "get_selected_preset", None)
+                if callable(preset):
+                    preset = preset()
             if preset is None:
                 return None
             chain: list[Any] = []
@@ -429,6 +474,7 @@ class ParamsMixin(CoreMixin):
         """
         params = self.get_params()
         self._profile_sources = result.get("sources", {})
+        self._profile_options = result.get("options", self._profile_options)
         self._imported_params = False
         params.update(result["params"])
         self.apply_extruder_presets(params, result["extruder"])
@@ -450,7 +496,7 @@ class ParamsMixin(CoreMixin):
         (параметры, gcode, пресеты экструдера) применяются к состоянию.
         Вне Orca (или при ошибке) ничего не делает.
         """
-        result = self.pull_from_profile()
+        result = self.pull_from_profile(list_options=True)
         if result["ok"]:
             self._apply_pull_result(result)
             # Прошивка из профиля сохраняется в конфиг: при следующем запуске

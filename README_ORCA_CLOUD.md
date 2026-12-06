@@ -10,7 +10,7 @@ The tower tests retraction at 16 positions around its perimeter. Each block of l
 
 ### ⚙️ Profile integration
 
-The form shows the printer, filament and process used for its recommendations. For settings with one value per filament slot, the plugin uses the first slot. A missing preset name appears as **Unavailable**. Use **Load start G-code** or **Load end G-code** to read that script from the current printer profile.
+Expand **Profiles used for recommendations** to choose a printer, filament and process for this test. The selection applies only inside the plugin. Recommendations update while manual edits are kept. A field with only one available profile is read-only. Use **Load start G-code** or **Load end G-code** to read the corresponding script from the chosen printer.
 
 **Bottom layer speed** controls the base and lettering on layers 1–4. Leave it blank to use half the tower print speed.
 
@@ -62,7 +62,7 @@ After subscribing, the plugin appears in the plugin list in OrcaSlicer (Plugins 
 
 ### 🛠️ How to run the calibration
 
-1. Check the values from the active preset and fill in any missing required fields. If you have switched profiles, **Reset** reads the new profile and replaces your form edits.
+1. Check the selected profiles and fill in any missing required fields. The plugin starts with the active OrcaSlicer profiles and the first filament slot. **Reset** restores the current OrcaSlicer selections and replaces your form edits.
 2. Test only **ONE** incremental parameter at a time. Leave the step (increment) non-zero only for retraction speed, temperature **or** fan. Set the other steps to 0.
 3. Click **"Generate GCODE"** and choose **"Copy to clipboard"** or **"Save to file"**.
 4. Send the file to print. If anything is unclear — press the red **"?"** button: the built-in help explains the whole workflow.

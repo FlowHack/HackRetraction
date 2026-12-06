@@ -649,6 +649,9 @@ class _FakeCollection:
     def find_preset(self, name):
         return self._presets.get(name)
 
+    def preset_names(self):
+        return list(self._presets)
+
 
 class _FakeChainBundle:
     """Мок preset_bundle с коллекциями для резервного прохода по цепочке."""
@@ -661,6 +664,71 @@ class _FakeChainBundle:
 
     def full_config_value(self, key):
         return _FakeValue(self._values.get(key, None))
+
+
+def test_select_profiles_for_test(monkeypatch):
+    """Локальный выбор профилей, наследование, макросы, ручные значения и сброс."""
+    params_mod, fake = _fake_orca({})
+    base = _FakePreset("Base", {"hot_plate_temp": "80", "fan_min_speed": 20})
+    base.is_visible = False
+    bundle = _FakeChainBundle(
+        {"nozzle_temperature": "205", "hot_plate_temp": 60, "filament_flow_ratio": 1,
+         "nozzle_diameter": "0.4", "layer_height": 0.2, "travel_speed": 180,
+         "machine_start_gcode": "START_A", "gcode_flavor": "marlin"},
+        {
+            "printers": _FakeCollection([
+                _FakePreset("A", {}),
+                _FakePreset("B", {"nozzle_diameter": "0.6", "machine_start_gcode": "START_B",
+                                  "gcode_flavor": "klipper", "extruder_type": "Bowden",
+                                  "printable_area": ["0x0", "300x0", "300x280", "0x280"]})
+            ], "A"),
+            "filaments": _FakeCollection([
+                base, _FakePreset("PLA", {}),
+                _FakePreset("PETG", {"nozzle_temperature": ["235"], "fan_max_speed": 60},
+                            inherits="Base")
+            ], "PLA"),
+            "prints": _FakeCollection([
+                _FakePreset("Normal", {}), _FakePreset("Fine", {"layer_height": "0.12"})
+            ], "Normal"),
+        }
+    )
+    fake.host._bundle = bundle
+    monkeypatch.setattr(params_mod, "orca", fake)
+    engine = _engine()
+    messages = []
+    engine.set_post_sink(messages.append)
+
+    def send(event, **kwargs):
+        engine.handle_message({"type": event, **kwargs})
+        return messages[-1]
+
+    state = send("get_state")
+    assert state["profile_options"]["filament"] == ["PETG", "PLA"]
+    form = dict(state["params"], tempBed=72, NumTests=4, endGcode="CUSTOM_END")
+    msg = send("select_profile", kind="filament", name="Base", params=form)
+    assert msg["key"] == "status.pull_fail"
+    msg = send("select_profile", kind="filament", name="PETG", params=form)
+    assert msg["recommended"]["tempBed"] == 80
+    assert msg["params"]["tempBed"] == 72
+    assert msg["params"]["tempStarthotend"] == 235
+    assert msg["params"]["speedFan"] == 40
+    assert msg["params"]["extrusionMultiplier"] is None
+    assert "235" in msg["params"]["startGcode"]
+    msg = send("select_profile", kind="process", name="Fine", params=msg["params"])
+    assert msg["params"]["layerHeight"] == 0.12
+    assert msg["params"]["speedTravel"] is None
+    msg = send("select_profile", kind="printer", name="B", params=msg["params"])
+    assert msg["profile_sources"] == {"printer": "B", "filament": "PETG", "process": "Fine"}
+    assert msg["params"]["nozzleDiameter"] == 0.6
+    assert msg["params"]["dimensionY"] == 280
+    assert msg["params"]["NumTests"] == 4
+    assert msg["params"]["endGcode"] == "CUSTOM_END"
+    assert msg["settings"]["firmware"] == "klipper"
+    assert msg["recommended"]["startRetractiondistance"] == 0.5
+    assert send("pull_gcode", field="startGcode")["gcode"] == "START_B"
+    assert bundle.printers.get_selected_preset().name == "A"
+    assert send("reset")["profile_sources"]["printer"] == "A"
+    assert send("pull_gcode", field="startGcode")["gcode"] == "START_A"
 
 
 def test_pull_chain_fallback(monkeypatch):

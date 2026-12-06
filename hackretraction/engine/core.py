@@ -34,6 +34,8 @@ class CoreMixin:
         self._params: Dict[str, Any] = dict(DEFAULT_PARAMS)
         self._recommended: Dict[str, Any] = {}
         self._profile_sources: dict[str, str] = {}
+        self._profile_options: dict[str, list[str]] = {}
+        self._manual_profiles: dict[str, str] = {}
         self._imported_params = False
         self._start_gcode = ""
         self._end_gcode = ""

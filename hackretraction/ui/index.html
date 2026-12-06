@@ -33,13 +33,17 @@
 
   <main class="layout">
     <section id="params-panel" class="panel params">
-      <div id="profile-summary" class="profile-summary" aria-live="polite"></div>
+      <div class="sec" data-sec="profiles">
+        <button type="button" class="sec-head" aria-expanded="true" aria-controls="profile-summary">
+          <span class="chevron">&#9660;</span><span data-text="profile.title"></span>
+        </button>
+        <div id="profile-summary" class="sec-body" aria-live="polite"></div>
+      </div>
       <div id="param-fields"></div>
       <!-- Поля параметров строятся JS из ui-бандла -->
     </section>
 
     <section id="preview-panel" class="panel preview">
-      <button type="button" id="btn-tower-guide" class="btn tower-guide" data-text="help.example_title">How to choose a retraction distance</button>
       <div class="preview-panel">
         <div class="preview-block side">
           <div class="preview-title" data-text="preview.side">Side</div>
@@ -48,6 +52,7 @@
         <div class="preview-block top">
           <div class="preview-title" data-text="preview.top">Top</div>
           <div class="preview-wrap"><div id="preview-top" class="topview"></div></div>
+          <button type="button" id="btn-tower-guide" class="btn tower-guide" data-text="help.example_title">How to choose a retraction distance</button>
         </div>
       </div>
     </section>
