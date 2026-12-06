@@ -796,7 +796,7 @@ button.sec-head {
 .help-body [hidden] { display: none; }
 #help-current {
   margin: 12px 0;
-  padding: 14px 16px;
+  padding: 14px 16px 8px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -805,7 +805,7 @@ button.sec-head {
 #help-ranges {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, auto);
-  column-gap: 16px;
+  column-gap: 0;
   margin: 0;
 }
 #help-ranges dt, #help-ranges dd {
@@ -817,6 +817,7 @@ button.sec-head {
 #help-ranges dt { color: var(--muted); }
 #help-ranges dd {
   margin: 0;
+  padding-left: 16px;
   text-align: right;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
