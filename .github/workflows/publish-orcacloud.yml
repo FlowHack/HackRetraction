@@ -1,28 +1,14 @@
 name: Publish to OrcaCloud
 
-# Публикация в OrcaCloud через OIDC (trusted publishing, без токенов/секретов).
-# OrcaCloud принимает OIDC-токен ТОЛЬКО от workflow, запущенного событием
-# `release: published` (проверяет claims: event_name=release + repository_id).
-# Push-триггер по тегу не подходит: OrcaCloud отвечает HTTP 401
-# "A valid GitHub Actions OIDC token from a connected release workflow is required".
-#
-# Запуск:
-#   - release: published — релиз создан (вручную в UI GitHub или release.yml
-#     с secrets.RELEASE_TOKEN, см. release.yml). Версия = имя тега релиза,
-#     changelog = RELEASE_NOTES_ORCA_SLICER.md из коммита тега (fallback — тело
-#     релиза для старых тегов без этого файла).
-#   - workflow_dispatch — ручной повтор публикации для уже существующего тега
-#     (например, v0.1.1, выпущенного до ввода этой схемы). Обязателен input tag.
-
+# OrcaCloud проверяет OIDC события release и привязку репозитория к плагину.
+# Для автоматического запуска из release.yml нужен secrets.RELEASE_TOKEN.
 on:
   release:
     types: [published]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Тег релиза для публикации (например v0.1.1)"
-        required: true
-        type: string
+
+env:
+  PUBLISH_URL: "https://api.orcaslicer.com/api/v1/plugin-publish/plugins/321657ab-3c42-4f14-b8b0-b31d5a6de440/releases"
+  DESCRIPTION_FILE: "README_ORCA_CLOUD.md"
 
 permissions:
   contents: read
@@ -36,11 +22,7 @@ jobs:
       - name: Определение тега и версии
         id: release
         run: |
-          if [[ "${{ github.event_name }}" == "release" ]]; then
-            tag="${{ github.ref_name }}"
-          else
-            tag="${{ inputs.tag }}"
-          fi
+          tag="$GITHUB_REF_NAME"
           if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Неверный тег релиза: $tag (ожидается vX.Y.Z)"
             exit 1
@@ -65,6 +47,8 @@ jobs:
 
       - name: Проверка wheel перед публикацией
         run: |
+          test "v$(python -c 'from hackretraction.version import __version__; print(__version__)')" = "$GITHUB_REF_NAME"
+          test "$(wc -c < RELEASE_NOTES_ORCA_SLICER.md)" -le 4000
           python - <<'EOF'
           import glob
           import zipfile
@@ -96,19 +80,10 @@ jobs:
           set -euo pipefail
           version="${{ steps.release.outputs.version }}"
 
-          if [[ -f RELEASE_NOTES_ORCA_SLICER.md ]]; then
-            # Приоритет: файл из коммита тега. GitHub-релиз при этом несёт
-            # RELEASE_NOTES.md (markdown), а текст для OrcaCloud — из этого файла.
-            cp RELEASE_NOTES_ORCA_SLICER.md changelog_full.txt
-          elif [[ "${{ github.event_name }}" == "release" ]]; then
-            # Fallback: старые теги без RELEASE_NOTES_ORCA_SLICER.md.
-            jq -r '.release.body // ""' "$GITHUB_EVENT_PATH" > changelog_full.txt
-          else
-            : > changelog_full.txt
-          fi
-          head -c 4000 changelog_full.txt > changelog.txt
-          metadata="$(jq -cn --arg version "$version" --rawfile changelog changelog.txt \
-            '{version: $version} + (if $changelog == "" then {} else {changelog: $changelog} end)')"
+          metadata="$(jq -cn --arg version "$version" \
+            --rawfile changelog RELEASE_NOTES_ORCA_SLICER.md \
+            --rawfile description "$DESCRIPTION_FILE" --arg description_path "$DESCRIPTION_FILE" \
+            '{version: $version, changelog: $changelog, description: $description, description_path: $description_path}')"
 
           args=(-F "metadata=$metadata")
           shopt -s nullglob
@@ -127,34 +102,14 @@ jobs:
             exit 1
           fi
 
-          echo "::group::OIDC claims GitHub (диагностика публикации)"
-          OIDC_TOKEN="$oidc_token" python3 - <<'PY'
-          import base64
-          import json
-          import os
-
-          payload = os.environ["OIDC_TOKEN"].split(".")[1]
-          payload += "=" * (-len(payload) % 4)
-          claims = json.loads(base64.urlsafe_b64decode(payload))
-          for key in ("iss", "aud", "sub", "repository", "repository_id",
-                      "repository_owner", "ref", "event_name", "workflow_ref",
-                      "job_workflow_ref", "run_id", "sha"):
-              if key in claims:
-                  print(f"{key}: {claims[key]}")
-          PY
-          echo "::endgroup::"
-
           status="$(curl -sS -o orcacloud-response.json -w '%{http_code}' \
             -H "Authorization: Bearer ${oidc_token}" \
             "${args[@]}" \
-            https://api.orcaslicer.com/api/v1/plugin-publish/releases)"
-          cat orcacloud-response.json
-          echo
-          case "$status" in
-            200|201) ;;
-            *)
-              echo "::error::OrcaCloud вернул HTTP $status — версия $version не опубликована"
-              exit 1
-              ;;
-          esac
-          echo "Версия $version опубликована в OrcaCloud"
+            "$PUBLISH_URL")"
+          if [[ "$status" != 200 && "$status" != 201 ]]; then
+            jq -c '.error' orcacloud-response.json >&2 || true
+            echo "::error::OrcaCloud вернул HTTP $status — версия $version не опубликована"
+            exit 1
+          fi
+          # Полный ответ содержит непубличные результаты автоматических проверок.
+          jq -c --arg status "$status" '{status: $status, version, level: .security.level}' orcacloud-response.json

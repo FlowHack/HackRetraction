@@ -162,8 +162,7 @@ jobs:
         # gh release create: с GITHUB_TOKEN событие release: published НЕ порождает
         # новый workflow-run (ограничение GitHub), поэтому автопубликация в OrcaCloud
         # из publish-orcacloud.yml сработает только при наличии secrets.RELEASE_TOKEN
-        # (PAT с правами repo). Без него релиз создаётся, а публикация выполняется
-        # вручную: пересоздать релиз или workflow_dispatch в publish-orcacloud.yml.
+        # (PAT с правами repo). Без него создаётся только GitHub Release.
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
         run: |
