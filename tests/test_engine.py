@@ -10,6 +10,7 @@ from hackretraction.engine import _HackRetractionEngine
 from hackretraction.engine.generator import generate_gcode
 from hackretraction.engine.params import _parse_printable_area, apply_placeholders, parse_gcode
 from hackretraction.errors import ExportError, ProfileError
+from hackretraction.i18n import I18N_COMMENTS
 
 
 def _engine():
@@ -124,6 +125,60 @@ def test_handle_generate_sets_gcode():
     assert engine._gcode is not None
 
 
+def test_klipper_profile_start_macro(monkeypatch):
+    template = (";M140 S0\n;M104 S0\nSTART_PRINT EXTRUDER_TEMP=[first_layer_temperature] "
+                "BED_TEMP=[first_layer_bed_temperature]")
+    params_mod, fake = _fake_orca({
+        "gcode_flavor": "klipper", "machine_start_gcode": template,
+        "nozzle_temperature": "200", "hot_plate_temp": "50",
+    })
+    monkeypatch.setattr(params_mod, "orca", fake)
+    engine = _engine()
+    messages = []
+    engine.set_post_sink(messages.append)
+    engine.handle_message({"type": "pull_gcode", "field": "startGcode"})
+    form = _full_params(startGcode=messages[-1]["gcode"], endGcode="END_PRINT",
+                        tempStarthotend=220, tempBed=60, dimensionX=225,
+                        dimensionY=225, NumTests=1, layersTest=1)
+    lines = _generate(engine, form)["gcode"].splitlines()
+    definition = ("EXCLUDE_OBJECT_DEFINE NAME=HackRetraction CENTER=112.50,108.50 "
+                  "POLYGON=[[82.50,74.50],[142.50,74.50],[142.50,142.50],[82.50,142.50]]")
+    commands = [definition, ";M140 S0", ";M104 S0", "START_PRINT EXTRUDER_TEMP=220 BED_TEMP=60",
+                "EXCLUDE_OBJECT_START NAME=HackRetraction", ";Layer 1", ";Layer 5",
+                "EXCLUDE_OBJECT_END NAME=HackRetraction", "END_PRINT"]
+    indices = [lines.index(cmd) for cmd in commands]
+    assert indices == sorted(indices)
+
+
+@pytest.mark.parametrize("lang", ["en", "ru", "sr"])
+def test_bottom_speed_import(lang):
+    params = _full_params(NumTests=1, layersTest=1, bottomLayerSpeed=21.5)
+    gcode = generate_gcode(params, "M104 S220", "", I18N_COMMENTS[lang])
+    assert parse_gcode(gcode)["bottomLayerSpeed"] == 21.5
+    # Older files end their inputs table immediately after the test count.
+    label = I18N_COMMENTS[lang]["bottom_speed"]
+    old_file = "\n".join(line for line in gcode.splitlines() if not line.startswith(";" + label))
+    engine = _engine()
+    engine.set_params(params)
+    engine.handle_message({"type": "load_gcode", "gcode": old_file})
+    loaded = engine.get_params()
+    assert loaded["bottomLayerSpeed"] is None
+    assert loaded["NumTests"] == 1
+
+
+def test_reset_switches_object_markers_with_profile(monkeypatch):
+    profile = {"gcode_flavor": "marlin"}
+    params_mod, fake = _fake_orca(profile)
+    monkeypatch.setattr(params_mod, "orca", fake)
+    engine = _engine()
+    form = _full_params(NumTests=1, layersTest=1)
+    for flavor in ("klipper", "marlin2"):
+        profile["gcode_flavor"] = flavor
+        engine.handle_message({"type": "reset"})
+        gcode = _generate(engine, form)["gcode"]
+        assert ("EXCLUDE_OBJECT_DEFINE" in gcode) == (flavor == "klipper")
+
+
 def test_handle_reset():
     """Reset возвращает параметры к дефолтам."""
     engine = _engine()
@@ -179,6 +234,47 @@ def test_save_gcode_without_generation():
     engine = _engine()
     with pytest.raises(ExportError):
         engine.save_gcode("/tmp/out.gcode")
+
+
+def test_save_dialog_reports_paths_and_confirms_replacement(tmp_path):
+    engine = _engine()
+    generated = _generate(engine, _full_params())["gcode"]
+    messages = []
+    engine.set_post_sink(messages.append)
+    engine.handle_message({"type": "get_state"})
+    assert os.path.isabs(messages[-1]["default_export_path"])
+    assert messages[-1]["default_export_path"].endswith(".gcode")
+
+    def save(path, overwrite=False):
+        engine.handle_message({"type": "save", "path": str(path), "overwrite": overwrite})
+        return messages[-1]
+
+    assert save(tmp_path)["params"]["error"] == engine._t("save.need_filename")
+    missing = tmp_path / "missing"
+    assert save(missing / "out.gcode")["params"]["error"] == engine._t(
+        "save.missing_folder", path=missing
+    )
+    target = tmp_path / "out.gcode"
+    assert save(target)["key"] == "status.saved"
+    target.write_text("original", encoding="utf-8")
+    sibling = tmp_path / "out.gcode.tmp"
+    sibling.write_text("unrelated", encoding="utf-8")
+    assert save(target) == {"type": "confirm_overwrite", "path": str(target)}
+    assert target.read_text(encoding="utf-8") == "original"
+    assert save(target, overwrite=True)["key"] == "status.saved"
+    assert target.read_text(encoding="utf-8") == generated
+    assert sibling.read_text(encoding="utf-8") == "unrelated"
+
+
+def test_atomic_export_keeps_file_created_before_publish(tmp_path):
+    from hackretraction.paths import atomic_write_text
+
+    target = tmp_path / "tower.gcode"
+    target.write_text("other export", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        atomic_write_text(target, "new export", overwrite=False)
+    assert target.read_text(encoding="utf-8") == "other export"
+    assert list(tmp_path.iterdir()) == [target]
 
 
 def test_unknown_message_logs_only():
@@ -394,6 +490,38 @@ def _fake_orca(values):
     return params_mod, _FakeOrca()
 
 
+def test_profile_sources_follow_form_and_macro_independently(monkeypatch):
+    from types import SimpleNamespace
+
+    params_mod, fake = _fake_orca({"machine_start_gcode": "G28"})
+    bundle = fake.host.preset_bundle()
+    printer = SimpleNamespace(name="Printer A")
+    bundle.current_printer_preset = lambda: printer
+    bundle.current_filament_preset_names = lambda: ["PLA (slot 1)", "PETG (slot 2)"]
+    bundle.prints = SimpleNamespace(get_selected_preset=lambda: SimpleNamespace(name="Fine"))
+    monkeypatch.setattr(params_mod, "orca", fake)
+    engine = _engine()
+    messages = []
+    engine.set_post_sink(messages.append)
+
+    def send(kind, **kwargs):
+        engine.handle_message({"type": kind, **kwargs})
+        return messages[-1]
+
+    snapshot = {"printer": "Printer A", "filament": "PLA (slot 1)", "process": "Fine"}
+    assert send("get_state")["profile_sources"] == snapshot
+    printer.name = "Printer B"
+    assert send("pull_gcode", field="startGcode")["printer"] == "Printer B"
+    assert send("get_state")["profile_sources"] == snapshot
+    gcode = send("generate", params=_full_params())["gcode"]
+    assert send("load_gcode", gcode=gcode)["type"] == "loaded"
+    assert send("get_state")["imported_params"] is True
+    assert send("reset")["profile_sources"] == {**snapshot, "printer": "Printer B"}
+    assert send("get_state")["imported_params"] is False
+    monkeypatch.setattr(params_mod, "orca", None)
+    assert send("reset")["profile_sources"] == {}
+
+
 def test_pull_normalizes_newlines(monkeypatch):
     """Подтянутый gcode нормализует литеральные \\n в переносы строк."""
     params_mod, fake = _fake_orca(
@@ -521,6 +649,9 @@ class _FakeCollection:
     def find_preset(self, name):
         return self._presets.get(name)
 
+    def preset_names(self):
+        return list(self._presets)
+
 
 class _FakeChainBundle:
     """Мок preset_bundle с коллекциями для резервного прохода по цепочке."""
@@ -533,6 +664,71 @@ class _FakeChainBundle:
 
     def full_config_value(self, key):
         return _FakeValue(self._values.get(key, None))
+
+
+def test_select_profiles_for_test(monkeypatch):
+    """Локальный выбор профилей, наследование, макросы, ручные значения и сброс."""
+    params_mod, fake = _fake_orca({})
+    base = _FakePreset("Base", {"hot_plate_temp": "80", "fan_min_speed": 20})
+    base.is_visible = False
+    bundle = _FakeChainBundle(
+        {"nozzle_temperature": "205", "hot_plate_temp": 60, "filament_flow_ratio": 1,
+         "nozzle_diameter": "0.4", "layer_height": 0.2, "travel_speed": 180,
+         "machine_start_gcode": "START_A", "gcode_flavor": "marlin"},
+        {
+            "printers": _FakeCollection([
+                _FakePreset("A", {}),
+                _FakePreset("B", {"nozzle_diameter": "0.6", "machine_start_gcode": "START_B",
+                                  "gcode_flavor": "klipper", "extruder_type": "Bowden",
+                                  "printable_area": ["0x0", "300x0", "300x280", "0x280"]})
+            ], "A"),
+            "filaments": _FakeCollection([
+                base, _FakePreset("PLA", {}),
+                _FakePreset("PETG", {"nozzle_temperature": ["235"], "fan_max_speed": 60},
+                            inherits="Base")
+            ], "PLA"),
+            "prints": _FakeCollection([
+                _FakePreset("Normal", {}), _FakePreset("Fine", {"layer_height": "0.12"})
+            ], "Normal"),
+        }
+    )
+    fake.host._bundle = bundle
+    monkeypatch.setattr(params_mod, "orca", fake)
+    engine = _engine()
+    messages = []
+    engine.set_post_sink(messages.append)
+
+    def send(event, **kwargs):
+        engine.handle_message({"type": event, **kwargs})
+        return messages[-1]
+
+    state = send("get_state")
+    assert state["profile_options"]["filament"] == ["PETG", "PLA"]
+    form = dict(state["params"], tempBed=72, NumTests=4, endGcode="CUSTOM_END")
+    msg = send("select_profile", kind="filament", name="Base", params=form)
+    assert msg["key"] == "status.pull_fail"
+    msg = send("select_profile", kind="filament", name="PETG", params=form)
+    assert msg["recommended"]["tempBed"] == 80
+    assert msg["params"]["tempBed"] == 72
+    assert msg["params"]["tempStarthotend"] == 235
+    assert msg["params"]["speedFan"] == 40
+    assert msg["params"]["extrusionMultiplier"] is None
+    assert "235" in msg["params"]["startGcode"]
+    msg = send("select_profile", kind="process", name="Fine", params=msg["params"])
+    assert msg["params"]["layerHeight"] == 0.12
+    assert msg["params"]["speedTravel"] is None
+    msg = send("select_profile", kind="printer", name="B", params=msg["params"])
+    assert msg["profile_sources"] == {"printer": "B", "filament": "PETG", "process": "Fine"}
+    assert msg["params"]["nozzleDiameter"] == 0.6
+    assert msg["params"]["dimensionY"] == 280
+    assert msg["params"]["NumTests"] == 4
+    assert msg["params"]["endGcode"] == "CUSTOM_END"
+    assert msg["settings"]["firmware"] == "klipper"
+    assert msg["recommended"]["startRetractiondistance"] == 0.5
+    assert send("pull_gcode", field="startGcode")["gcode"] == "START_B"
+    assert bundle.printers.get_selected_preset().name == "A"
+    assert send("reset")["profile_sources"]["printer"] == "A"
+    assert send("pull_gcode", field="startGcode")["gcode"] == "START_A"
 
 
 def test_pull_chain_fallback(monkeypatch):
@@ -597,6 +793,7 @@ def test_param_steps_fine_increment():
     from hackretraction.constants import PARAM_STEPS
 
     assert PARAM_STEPS["layerHeight"] == 0.01
+    assert PARAM_STEPS["incrementRetractiondistance"] == 0.01
     assert PARAM_STEPS["filamentDiameter"] == 0.01
 
 

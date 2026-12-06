@@ -19,3 +19,7 @@ class GenerationError(HackRetractionError):
 
 class ExportError(HackRetractionError):
     """Ошибка сохранения gcode в файл."""
+
+
+class ExportTargetExists(ExportError):
+    """Запрошено сохранение поверх существующего файла без подтверждения."""

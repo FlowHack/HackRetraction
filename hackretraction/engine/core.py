@@ -33,6 +33,10 @@ class CoreMixin:
         self._config_loaded = False
         self._params: Dict[str, Any] = dict(DEFAULT_PARAMS)
         self._recommended: Dict[str, Any] = {}
+        self._profile_sources: dict[str, str] = {}
+        self._profile_options: dict[str, list[str]] = {}
+        self._manual_profiles: dict[str, str] = {}
+        self._imported_params = False
         self._start_gcode = ""
         self._end_gcode = ""
         self._gcode: Optional[str] = None
@@ -97,7 +101,7 @@ class CoreMixin:
     def firmware(self) -> str:
         """Тип прошивки принтера (klipper/marlin/reprapfirmware/repetier).
 
-        Влияет на дефолтный стартовый gcode (строка загрузки карты стола).
+        Определяет команду карты стола и разметку объекта Klipper.
         """
         return str(self.config.get("firmware", "marlin"))
 

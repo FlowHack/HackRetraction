@@ -12,12 +12,12 @@ import pytest
 
 from hackretraction.engine.generator import (
     FRONT_LABEL,
-    GENERATOR_VERSION,
     _e_value,
     generate_gcode,
 )
 from hackretraction.errors import GenerationError
 from hackretraction.i18n import I18N_COMMENTS
+from hackretraction.version import __version__
 
 ETALON_PARAMS: dict[str, float] = {
     "startRetractiondistance": 0.8,
@@ -49,7 +49,31 @@ def _gcode(**overrides: object) -> str:
 
 def test_version_header() -> None:
     gcode = _gcode()
-    assert gcode.startswith(";Calibration Generator " + GENERATOR_VERSION + "\n")
+    assert gcode.splitlines()[:2] == [
+        f";HackRetraction v{__version__}",
+        ";Retraction test based on https://github.com/prahjister/Calibration-Generator",
+    ]
+
+
+def test_bottom_speed_only_changes_base_extrusion_moves() -> None:
+    params = dict(printSpeed=110, NumTests=1, layersTest=1)
+    old = _gcode(**params).split(";Layer 1\n", 1)[1]
+    new = _gcode(**params, bottomLayerSpeed=22.5)
+    assert "EXCLUDE_OBJECT_" not in new
+    base, tower = new.split(";Layer 1\n", 1)[1].split(";Layer 5\n")
+    old_base, old_tower = old.split(";Layer 5\n")
+    for line in base.splitlines():
+        if line.startswith("G1 ") and " X" in line and " E" in line:
+            assert line.startswith("G1 F1350 ")
+    assert base == old_base.replace("G1 F3300 ", "G1 F1350 ")
+    assert tower == old_tower
+    assert "G1 F6600 " in tower
+
+
+@pytest.mark.parametrize("speed", [0, -5, float("nan"), float("inf")])
+def test_invalid_bottom_speed(speed) -> None:
+    with pytest.raises(GenerationError):
+        _gcode(bottomLayerSpeed=speed)
 
 
 def test_start_movement_position() -> None:

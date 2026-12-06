@@ -24,6 +24,7 @@ EN_DEFAULT_COMMENTS: Dict[str, str] = {
     "start_retr_speed": "Start Retraction Speed",
     "retr_speed_inc": "Retraction Speed Increment",
     "print_speed": "Print Speed",
+    "bottom_speed": "Bottom Layer Speed",
     "start_temp": "Starting Temp",
     "inc_temp": "Increment Temp",
     "bed_temp": "Bed Temp",

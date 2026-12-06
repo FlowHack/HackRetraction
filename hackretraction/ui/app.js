@@ -30,6 +30,9 @@ function applyTexts() {
   for (var i = 0; i < nodes.length; i++) {
     nodes[i].textContent = text(nodes[i].getAttribute("data-text"));
   }
+  var sourceButton = document.getElementById("btn-source");
+  sourceButton.title = text("source.title");
+  sourceButton.setAttribute("aria-label", text("source.title"));
   document.title = text("window_title");
 }
 
@@ -49,7 +52,7 @@ function applyFont(settings) {
 
 /* --- Форма параметров --- */
 function buildForm(ui, params) {
-  var panel = document.getElementById("params-panel");
+  var panel = document.getElementById("param-fields");
   var html = "";
   var sections = ui.sections || [];
   for (var s = 0; s < sections.length; s++) {
@@ -72,7 +75,7 @@ function buildForm(ui, params) {
       html += '<button type="button" class="btn-reset-param" data-reset-param="' +
         key + '" title="' + esc(tip("t.reset_param")) + '">&#10227;</button>';
       html += '<label title="' + esc(label) + '">' + esc(label) + "</label>";
-      /* «Вопросик» рендерится всегда (занимает колонку сетки), но пустой data-tip
+      /* «Вопросик» рендерится всегда (занимает колонку сетки), но пустой title
          тултип не показывает — так поля выровнены по колонкам. */
       html += '<span class="tip" title="' + esc(tipText) + '">' +
         (tipText ? "?" : "") + "</span>";
@@ -81,7 +84,7 @@ function buildForm(ui, params) {
         var taClass = (key === "startGcode" || key === "endGcode") ? ' class="gcode-field"' : "";
         html += '<textarea' + taClass + ' data-param="' + key + '">' + esc(value) + "</textarea>";
         /* Кнопки для стартового/конечного gcode: «Рекомендованный» (дефолтный
-           рассчитанный gcode) и «Подтянуть значение» (из профиля). */
+           рассчитанный gcode) и загрузка соответствующего макроса профиля. */
         if (key === "startGcode" || key === "endGcode") {
           html += '<div class="gcode-btns">';
           html += '<button type="button" class="btn btn-default-gcode" ' +
@@ -89,7 +92,7 @@ function buildForm(ui, params) {
             esc(text("btn.default_gcode")) + "</button>";
           html += '<button type="button" class="btn btn-pull-gcode" ' +
             'data-pull-gcode="' + key + '" title="' + esc(tip("t.pull_gcode")) + '">' +
-            esc(text("btn.pull_gcode")) + "</button>";
+            esc(text(key === "startGcode" ? "btn.pull_start" : "btn.pull_end")) + "</button>";
           html += "</div>";
         }
       } else {
@@ -119,6 +122,59 @@ function buildForm(ui, params) {
   updateResetButtons();
 }
 
+function updateProfiles(msg) {
+  state.profileSources = msg.profile_sources || {};
+  state.profileOptions = msg.profile_options || {};
+  state.imported = !!msg.imported_params;
+  renderProfileSummary();
+}
+
+function renderProfileSummary() {
+  var box = document.getElementById("profile-summary");
+  box.textContent = "";
+  ["printer", "filament", "process"].forEach(function (key) {
+    var source = state.profileSources[key];
+    var choices = state.profileOptions[key] || [];
+    var editable = choices.length > 1;
+    var hint = text(editable ? "profile.choose" : choices.length ? "profile.single" : "profile.unknown");
+    var row = document.createElement("div");
+    row.className = "field";
+    var label = document.createElement("label");
+    label.htmlFor = "profile-" + key;
+    label.textContent = text("profile." + key);
+    row.appendChild(label);
+    var tip = document.createElement("span");
+    tip.className = editable ? "tip" : "tip locked";
+    tip.title = hint;
+    tip.textContent = "?";
+    row.appendChild(tip);
+    var field = document.createElement(editable ? "select" : "input");
+    field.id = label.htmlFor;
+    if (editable) {
+      if (!source) field.add(new Option(text("profile.unknown"), "", true, true));
+      choices.forEach(function (name) { field.add(new Option(name, name)); });
+      field.value = source || "";
+      field.title = source || hint;
+      field.addEventListener("change", function () {
+        if (!field.value || field.value === source) return;
+        box.querySelectorAll("select").forEach(function (select) { select.disabled = true; });
+        post({ type: "select_profile", kind: key, name: field.value, params: collectParams() });
+      });
+    } else {
+      field.readOnly = true;
+      field.value = source || choices[0] || text("profile.unknown");
+      field.title = field.value + "\n" + hint;
+    }
+    row.appendChild(field);
+    box.appendChild(row);
+  });
+  if (state.imported) {
+    var note = document.createElement("div");
+    note.textContent = text("profile.imported");
+    box.appendChild(note);
+  }
+}
+
 function esc(s) {
   return String(s)
     .replace(/&/g, "&amp;")
@@ -140,6 +196,8 @@ function collectParams() {
       params[key] = el.value;
     } else if (raw !== "") {
       params[key] = Number(raw);
+    } else if (key === "bottomLayerSpeed") {
+      params[key] = null;
     } else if (STEP_KEYS.indexOf(key) >= 0) {
       /* Поля тройки всегда присутствуют: пустое → 0, иначе Python сохранит
          устаревшее значение из прошлой генерации (валидация пропускает их). */
@@ -235,7 +293,7 @@ function validateNumericFields() {
     var key = el.getAttribute("data-param");
     /* Поля тройки могут быть пустыми — их проверяет _validate_steps
        (ровно одно из трёх должно быть ненулевым). */
-    if (STEP_KEYS.indexOf(key) >= 0) continue;
+    if (STEP_KEYS.indexOf(key) >= 0 || key === "bottomLayerSpeed") continue;
     if (el.value.trim() === "") {
       empty.push({ key: key, label: fieldLabel(key) });
     }
@@ -310,7 +368,7 @@ function bindDefaultGcodeButtons() {
   }
 }
 
-/* Кнопки «Подтянуть значение» у полей стартового/конечного gcode. */
+/* Загрузка отдельного макроса из профиля принтера. */
 function bindPullGcodeButtons() {
   var buttons = document.querySelectorAll("[data-pull-gcode]");
   for (var i = 0; i < buttons.length; i++) {
@@ -552,18 +610,10 @@ function applyStepLock(params) {
       input.value = "0";
       params[key] = 0;
     }
-    var tipEl = input.parentElement.querySelector(".tip");
+    var tipEl = input.closest(".field").querySelector(".tip");
     if (tipEl) {
-      if (locked) {
-        tipEl.setAttribute(
-          "data-tip",
-          tip("t.locked").replace("{param}", label("p." + active))
-        );
-        tipEl.classList.add("locked");
-      } else {
-        tipEl.setAttribute("data-tip", tip("t." + key));
-        tipEl.classList.remove("locked");
-      }
+      tipEl.title = locked ? tip("t.locked").replace("{param}", label("p." + active)) : tip("t." + key);
+      tipEl.classList.toggle("locked", locked);
     }
     /* Тултип и визуал на самом поле (.input-wrap) при блокировке. */
     var wrap = input.parentElement; /* .input-wrap */
@@ -655,6 +705,8 @@ function onMessage(msg) {
       state.params = msg.params || {};
       state.recommended = msg.recommended || {};
       state.settings = msg.settings || {};
+      state.defaultExportPath = msg.default_export_path;
+      updateProfiles(msg);
       state.defaultStartGcode = msg.default_start_gcode || "";
       state.defaultEndGcode = msg.default_end_gcode || "";
       applyTexts();
@@ -672,21 +724,13 @@ function onMessage(msg) {
         copyText(state.gcode, "status.copied");
       } else if (pendingAction === "save") {
         pendingAction = null;
-        promptSave();
+        openSave();
       }
       break;
     case "pulled":
-      state.params = msg.params || {};
-      state.recommended = msg.recommended || {};
-      state.defaultStartGcode = msg.default_start_gcode || "";
-      state.defaultEndGcode = msg.default_end_gcode || "";
-      setFormValues(state.params);
-      applyStepLock(state.params);
-      updateResetButtons();
-      renderPreview(state.params);
-      showToast(msg.status || "status.pull_ok");
-      break;
     case "reset":
+      updateProfiles(msg);
+      state.settings = msg.settings || state.settings;
       state.params = msg.params || {};
       state.recommended = msg.recommended || {};
       state.defaultStartGcode = msg.default_start_gcode || "";
@@ -695,7 +739,7 @@ function onMessage(msg) {
       applyStepLock(state.params);
       updateResetButtons();
       renderPreview(state.params);
-      showToast(msg.status || "status.reset_ok");
+      showToast(msg.status || (msg.type === "reset" ? "status.reset_ok" : "status.pull_ok"));
       break;
     case "default_gcode_set":
       state.params = msg.params || {};
@@ -703,8 +747,10 @@ function onMessage(msg) {
       updateResetButtons();
       break;
     case "gcode_pulled":
-      state.params = msg.params || {};
-      setFormValues(state.params);
+      if (msg.printer) showToast("profile.macro_loaded", { printer: msg.printer });
+      var pulledField = document.querySelector('[data-param="' + msg.field + '"]');
+      if (pulledField) pulledField.value = msg.gcode;
+      state.params = collectParams();
       updateResetButtons();
       break;
     case "default_gcode_updated":
@@ -721,6 +767,8 @@ function onMessage(msg) {
       state.defaultEndGcode = msg.end_gcode || "";
       break;
     case "loaded":
+      state.imported = true;
+      renderProfileSummary();
       state.params = msg.params || {};
       setFormValues(state.params);
       applyStepLock(state.params);
@@ -738,7 +786,20 @@ function onMessage(msg) {
         post({ type: "get_state" });
       }
       break;
+    case "confirm_overwrite":
+      if (document.getElementById("save-path").value.trim() === msg.path) {
+        confirmedPath = msg.path;
+        document.getElementById("save-feedback").textContent = text("save.exists");
+        document.getElementById("save-submit").textContent = text("save.replace");
+      }
+      break;
     case "status":
+      if (msg.key === "status.pull_fail") renderProfileSummary();
+      if (msg.key === "status.saved") closeSave();
+      if (msg.key === "status.save_failed") {
+        resetOverwrite();
+        document.getElementById("save-feedback").textContent = msg.params.error;
+      }
       if (msg.key === "status.field_empty" && msg.params && msg.params.field) {
         /* Вторая линия защиты (Python): подсветка поля по ключу из params. */
         markFieldError(msg.params.field);
@@ -748,6 +809,7 @@ function onMessage(msg) {
       }
       break;
     case "error":
+      if (document.querySelector("#profile-summary select:disabled")) renderProfileSummary();
       showToast("status.error", { error: msg.message });
       break;
   }
@@ -756,11 +818,25 @@ function onMessage(msg) {
 /* --- Кнопки --- */
 var pendingAction = null;
 
-function promptSave() {
-  var path = window.prompt(text("status.path_placeholder"), "");
-  if (path) {
-    post({ type: "save", path: path });
-  }
+var confirmedPath = null;
+
+function resetOverwrite() {
+  confirmedPath = null;
+  document.getElementById("save-feedback").textContent = "";
+  document.getElementById("save-submit").textContent = text("btn.save");
+}
+
+function openSave() {
+  var input = document.getElementById("save-path");
+  input.value = state.defaultExportPath || "";
+  resetOverwrite();
+  document.getElementById("save-modal").classList.remove("hidden");
+  input.focus();
+}
+
+function closeSave() {
+  document.getElementById("save-modal").classList.add("hidden");
+  document.getElementById("btn-generate").focus();
 }
 
 function toggleGenerateMenu() {
@@ -788,6 +864,7 @@ function closeGenerateMenu(e) {
 function bindToolbar() {
   var map = {
     "btn-help": function () { openHelp(); },
+    "btn-tower-guide": function () { openHelp(true); },
     "btn-reset": function () { post({ type: "reset" }); },
     "btn-generate": function () { toggleGenerateMenu(); },
     "gen-copy": function () {
@@ -805,7 +882,8 @@ function bindToolbar() {
       input.click();
     },
     "btn-settings": function () { openSettings(); },
-    "btn-support": function () { openSupport(); }
+    "btn-support": function () { openSupport(); },
+    "btn-source": function () { document.getElementById("source-modal").classList.remove("hidden"); }
   };
   for (var id in map) {
     var el = document.getElementById(id);
@@ -832,10 +910,11 @@ function bindFileInput() {
 function bindSections() {
   var heads = document.querySelectorAll(".sec-head");
   for (var i = 0; i < heads.length; i++) {
-    heads[i].addEventListener("click", function () {
+    heads[i].onclick = function () {
       var sec = this.parentElement;
       sec.classList.toggle("collapsed");
-    });
+      this.setAttribute("aria-expanded", String(!sec.classList.contains("collapsed")));
+    };
   }
 }
 
@@ -959,49 +1038,121 @@ function openSupport() {
 }
 
 /* --- Помощь --- */
-function renderHelp() {
-  var box = document.getElementById("help-content");
-  if (!box) return;
-  var sections = [
-    { title: "help.title", body: "help.what", type: "p" },
-    { title: "help.title_steps", body: "help.steps", type: "ol" },
-    { title: "help.title_read", body: "help.read", type: "ul" },
-    { title: "help.title_pick", body: "help.pick", type: "p" },
-    { title: "help.title_pick", body: "help.pick_list", type: "ul" },
-    { title: "help.title_tips", body: "help.tips", type: "ul" },
-  ];
-  var html = "";
-  var lastTitle = "";
-  for (var i = 0; i < sections.length; i++) {
-    var s = sections[i];
-    var t = text(s.title);
-    if (t !== lastTitle) {
-      html += "<h3>" + esc(t) + "</h3>";
-      lastTitle = t;
-    }
-    var body = text(s.body);
-    if (s.type === "ol" || s.type === "ul") {
-      var items = body.split("\n");
-      html += "<" + s.type + ">";
-      for (var j = 0; j < items.length; j++) {
-        html += "<li>" + esc(items[j]) + "</li>";
-      }
-      html += "</" + s.type + ">";
-    } else {
-      html += "<p>" + esc(body) + "</p>";
-    }
-  }
-  html += '<div class="help-source">' + esc(text("help.source")) + "</div>";
-  box.innerHTML = html;
+function helpNumber(value) {
+  var formatted = fmtNum(value);
+  return state.settings.language === "en" ? formatted : formatted.replace(".", ",");
 }
 
-function openHelp() {
-  var modal = document.getElementById("help-modal");
+function renderTestRanges() {
+  var params = collectParams();
+  var ranges = document.getElementById("help-ranges");
+  ranges.textContent = "";
+  function add(labelKey, value, unit) {
+    var label = document.createElement("dt");
+    label.textContent = text(labelKey);
+    var description = document.createElement("dd");
+    description.textContent = value + " " + text(unit);
+    ranges.appendChild(label);
+    ranges.appendChild(description);
+  }
+  function range(labelKey, start, step, count, unit) {
+    if (!Number.isFinite(start) || !Number.isFinite(step) || !Number.isInteger(count) || count < 1) return;
+    var last = start + step * (count - 1);
+    var values = helpNumber(start);
+    if (last !== start) values += " → " + helpNumber(last);
+    add(labelKey, values, unit);
+  }
+
+  range("help.distance", params.startRetractiondistance, params.incrementRetractiondistance, 16, "help.mm");
+  var axes = [
+    ["help.speed", params.startRetractionspeed, params.incrementRetractionspeed, "unit.mm_s"],
+    ["help.temperature", params.tempStarthotend, params.tempIncrementhotend, "unit.celsius"],
+    ["help.fan", params.speedFan, params.speedFanIncrement, "unit.percent"]
+  ];
+  axes.forEach(function (axis) {
+    if (axis[2] > 0) range(axis[0], axis[1], axis[2], params.NumTests, axis[3]);
+  });
+  if (params.layerHeight > 0 && Number.isInteger(params.layersTest) && params.layersTest > 0) {
+    add("help.block", helpNumber(params.layerHeight * params.layersTest), "help.mm");
+  }
+  document.getElementById("help-current").hidden = !ranges.childElementCount;
+}
+
+function renderHelp() {
+  renderTestRanges();
+  document.querySelectorAll("[data-help-list]").forEach(function (list) {
+    list.innerHTML = text(list.dataset.helpList).split("\n").map(function (line) {
+      return "<li>" + esc(line) + "</li>";
+    }).join("");
+  });
+
+  function startRow(name, start, step) {
+    return '<tr><th scope="row">' + name + "</th><td>" + helpNumber(start) +
+      "</td><td>" + helpNumber(step) + "</td><td>" + helpNumber(start + 15 * step) + "</td></tr>";
+  }
+  document.getElementById("help-starts").innerHTML =
+    startRow("Direct Drive", 0.2, 0.1) + startRow("Bowden", 1, 0.2);
+
+  var distances = [0.2, 0.3, 0.4, 0.5];
+  document.getElementById("help-distances").innerHTML =
+    '<tr><th scope="col">' + esc(text("unit.mm_s")) + "</th>" +
+    distances.map(function (distance) {
+      return '<th scope="col">' + helpNumber(distance) + " " + esc(text("help.mm")) + "</th>";
+    }).join("") + "</tr>";
+
+  /* Учебный отпечаток. Как в превью, верхний блок расположен первым. */
+  var observations = [
+    [40, "string", "string", "gap", "gap"],
+    [35, "string", "string", "clear", "gap"],
+    [30, "string", "string", "clear", "clear"],
+    [25, "string", "string", "string", "clear"],
+    [20, "string", "string", "string", "string"]
+  ];
+  document.getElementById("help-sample").innerHTML = observations.map(function (row) {
+    return '<tr><th scope="row">' + row[0] + "</th>" + row.slice(1).map(function (result) {
+      return '<td class="sample-' + result + '">' + esc(text("help." + result)) + "</td>";
+    }).join("") + "</tr>";
+  }).join("");
+}
+
+function showHelpPage(page) {
+  document.querySelectorAll(".help-nav button").forEach(function (button) {
+    var id = button.getAttribute("aria-controls");
+    button.setAttribute("aria-pressed", String(id === page));
+    document.getElementById(id).hidden = id !== page;
+  });
+  document.querySelector(".help-body").scrollTop = 0;
+}
+
+function openHelp(example) {
   renderHelp();
-  modal.classList.remove("hidden");
+  document.getElementById("help-modal").classList.remove("hidden");
+  showHelpPage(example ? "tower-example" : "help-setup");
+  document.querySelector('.help-nav [aria-pressed="true"]').focus();
 }
 
 function bindModals() {
+  document.querySelectorAll(".help-nav button").forEach(function (button) {
+    button.addEventListener("click", function () {
+      showHelpPage(button.getAttribute("aria-controls"));
+    });
+  });
+  document.getElementById("save-close").addEventListener("click", closeSave);
+  document.getElementById("save-path").addEventListener("input", resetOverwrite);
+  document.getElementById("save-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var path = document.getElementById("save-path").value.trim();
+    post({ type: "save", path: path, overwrite: path === confirmedPath });
+  });
+  document.getElementById("save-modal").addEventListener("keydown", function (event) {
+    if (event.key === "Escape") closeSave();
+  });
+  document.getElementById("source-close").addEventListener("click", function () {
+    document.getElementById("source-modal").classList.add("hidden");
+  });
+  document.getElementById("source-modal").addEventListener("click", function (e) {
+    if (e.target === this) this.classList.add("hidden");
+  });
   document.getElementById("settings-close").addEventListener("click", closeSettings);
   document.getElementById("support-close").addEventListener("click", function () {
     document.getElementById("support-modal").classList.add("hidden");

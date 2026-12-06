@@ -6,12 +6,11 @@ CPython-аудит Orca (Yes/No при первом обращении, отве
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
-from typing import Optional
 
 from ..constants import DEFAULT_GCODE_FILENAME
-from ..errors import ExportError
-from ..logging import _LOGGER
+from ..errors import ExportError, ExportTargetExists
 from ..paths import STORAGE_DIR, atomic_write_text
 from .core import CoreMixin
 
@@ -19,16 +18,27 @@ from .core import CoreMixin
 class ExportMixin(CoreMixin):
     """Экспорт gcode: сохранение по пути и путь по умолчанию."""
 
-    def save_gcode(self, path: str) -> str:
+    def save_gcode(self, path: str, *, overwrite: bool = True) -> str:
         """Сохраняет последний сгенерированный gcode в path. Возвращает путь."""
         gcode = self._gcode
         if not gcode:
             raise ExportError("GCODE ещё не сгенерирован")
-        target = Path(path).expanduser()
+        target = Path(path)
         try:
-            atomic_write_text(target, gcode)
-        except OSError as exc:
-            raise ExportError(f"Не удалось записать файл: {exc}") from exc
+            target = target.expanduser()
+            if target.is_dir() or path.endswith((os.sep, os.altsep or os.sep)):
+                raise ExportError(self._t("save.need_filename"))
+            if not overwrite and target.exists():
+                raise ExportTargetExists(str(target))
+            atomic_write_text(target, gcode, overwrite=overwrite)
+        except FileExistsError as exc:
+            raise ExportTargetExists(str(target)) from exc
+        except FileNotFoundError as exc:
+            if not target.parent.is_dir():
+                raise ExportError(self._t("save.missing_folder", path=target.parent)) from exc
+            raise ExportError(str(exc)) from exc
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise ExportError(str(exc)) from exc
         return str(target)
 
     def default_export_path(self) -> str:

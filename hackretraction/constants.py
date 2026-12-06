@@ -21,6 +21,7 @@ DEFAULT_PARAMS: dict[str, float | int | str | None] = {
     # Печать
     "layerHeight": None,  # высота слоя, мм (подтягивается)
     "printSpeed": None,  # скорость печати, мм/с (подтягивается)
+    "bottomLayerSpeed": None,  # пустое поле — половина скорости печати
     "speedTravel": None,  # скорость перемещения, мм/с (подтягивается)
     "nozzleDiameter": None,  # диаметр сопла, мм (подтягивается)
     "filamentDiameter": None,  # диаметр филамента, мм
@@ -62,6 +63,7 @@ KEY_SECTIONS: dict[str, str] = {
     "machine_end_gcode": "printers",
     "printer_extruder_id": "printers",
     "printer_extruder_variant": "printers",
+    "extruder_type": "printers",
     "filament_flow_ratio": "filaments",
     "filament_diameter": "filaments",
     "nozzle_temperature": "filaments",
@@ -188,6 +190,8 @@ def default_start_gcode_for(firmware: str) -> str:
 # Плейсхолдеры OrcaSlicer, подставляемые генератором из параметров.
 # Ключ — плейсхолдер, значение — callable(params) -> строка.
 PLACEHOLDERS: dict[str, str] = {
+    "[first_layer_temperature]": "tempStarthotend",
+    "[first_layer_bed_temperature]": "tempBed",
     "[bed_temperature_initial_layer_single]": "tempBed",
     "[nozzle_temperature_initial_layer]": "tempStarthotend",
     "{print_bed_max[0]*0.5-50}": "dimensionX*0.5-50",
@@ -202,7 +206,7 @@ DEFAULT_GCODE_FILENAME = "retraction_calibration.gcode"
 # Шаг стрелочек числовых полей (атрибут step). Остальные поля — "any".
 PARAM_STEPS: dict[str, float] = {
     "startRetractiondistance": 0.1,
-    "incrementRetractiondistance": 0.1,
+    "incrementRetractiondistance": 0.01,
     "layerHeight": 0.01,
     "nozzleDiameter": 0.1,
     "filamentDiameter": 0.01,

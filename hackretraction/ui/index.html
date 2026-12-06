@@ -6,7 +6,7 @@
 <title>HackRetraction</title>
 <style>/*STYLE*/</style>
 </head>
-<body>
+<body data-theme="auto">
 <div id="app">
   <header class="topbar">
     <div class="toolbar-left">
@@ -25,11 +25,21 @@
         </div>
       </div>
     </div>
+    <button id="btn-source" class="btn icon source-button" title="Source project" aria-label="Source project">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="3" r="2"/><circle cx="18" cy="3" r="2"/><circle cx="6" cy="21" r="2"/><path d="M6 5v14M18 5v3a5 5 0 0 1-5 5H6"/></svg>
+    </button>
   </header>
   <input type="file" id="file-input" accept=".gcode,.gco,.g,.nc,text/plain" hidden>
 
   <main class="layout">
     <section id="params-panel" class="panel params">
+      <div class="sec" data-sec="profiles">
+        <button type="button" class="sec-head" aria-expanded="true" aria-controls="profile-summary">
+          <span class="chevron">&#9660;</span><span data-text="profile.title"></span>
+        </button>
+        <div id="profile-summary" class="sec-body" aria-live="polite"></div>
+      </div>
+      <div id="param-fields"></div>
       <!-- Поля параметров строятся JS из ui-бандла -->
     </section>
 
@@ -42,6 +52,7 @@
         <div class="preview-block top">
           <div class="preview-title" data-text="preview.top">Top</div>
           <div class="preview-wrap"><div id="preview-top" class="topview"></div></div>
+          <button type="button" id="btn-tower-guide" class="btn tower-guide" data-text="help.example_title">How to choose a retraction distance</button>
         </div>
       </div>
     </section>
@@ -50,6 +61,21 @@
 
 <!-- Тосты (fixed, справа сверху) -->
 <div id="toast-container"></div>
+
+<div id="save-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-title">
+  <form id="save-form" class="modal wide">
+    <div class="modal-head">
+      <span id="save-title" data-text="btn.save">Save to file</span>
+      <button type="button" id="save-close" class="modal-close" data-text="save.cancel">Cancel</button>
+    </div>
+    <div class="modal-body save-fields">
+      <label for="save-path" data-text="status.path_placeholder">Full path including the file name</label>
+      <input id="save-path" type="text" required spellcheck="false" autocomplete="off">
+      <div id="save-feedback" role="status"></div>
+      <button id="save-submit" type="submit" class="btn primary" data-text="btn.save">Save to file</button>
+    </div>
+  </form>
+</div>
 
 
 <!-- Модалка настроек -->
@@ -111,6 +137,20 @@
   </div>
 </div>
 
+<!-- Исходный проект -->
+<div id="source-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <span data-text="source.title">Source project</span>
+      <button class="modal-close" id="source-close" aria-label="Close">&#10005;</button>
+    </div>
+    <div class="modal-body source-body">
+      <p data-text="help.source">Based on the Calibration Generator by Karl Johnson (CNX Software).</p>
+      <a class="btn primary" href="https://github.com/prahjister/Calibration-Generator" target="_blank" rel="noopener" data-text="source.open">Open source project</a>
+    </div>
+  </div>
+</div>
+
 <!-- Модалка поддержки -->
 <div id="support-modal" class="modal-overlay hidden">
   <div class="modal support">
@@ -128,13 +168,78 @@
 
 <!-- Модалка помощи -->
 <div id="help-modal" class="modal-overlay hidden">
-  <div class="modal help">
+  <div class="modal help wide" role="dialog" aria-modal="true" aria-labelledby="help-title">
     <div class="modal-head">
-      <span data-text="btn.help">Help</span>
+      <span id="help-title" data-text="help.title">Retraction calibration</span>
       <button class="modal-close" id="help-close">&#10005;</button>
     </div>
+    <div class="help-nav">
+      <button data-text="help.setup" aria-controls="help-setup"></button>
+      <button data-text="help.read" aria-controls="tower-example"></button>
+      <button data-text="help.issues" aria-controls="help-issues"></button>
+    </div>
     <div class="modal-body help-body">
-      <div id="help-content"></div>
+      <section id="help-setup">
+        <p data-text="help.what"></p>
+        <div id="help-current" hidden>
+          <strong data-text="help.current"></strong>
+          <dl id="help-ranges"></dl>
+        </div>
+        <h3 data-text="help.prepare"></h3>
+        <ol data-help-list="help.steps"></ol>
+        <aside class="calibration-note">
+          <span data-text="help.note"></span>
+          <a href="https://www.orcaslicer.com/wiki/" target="_blank" rel="noopener" data-text="help.wiki"></a>
+        </aside>
+        <h3 data-text="help.range"></h3>
+        <p data-text="help.limits"></p>
+        <table>
+          <caption data-text="help.examples"></caption>
+          <thead><tr>
+            <th scope="col" data-text="help.drive"></th><th scope="col" data-text="help.start"></th>
+            <th scope="col" data-text="help.step"></th><th scope="col" data-text="help.last"></th>
+          </tr></thead>
+          <tbody id="help-starts"></tbody>
+        </table>
+        <p data-text="help.adjust"></p>
+        <p data-text="help.types"></p>
+        <h3 data-text="help.height"></h3>
+        <ol data-help-list="help.blocks"></ol>
+        <p data-text="help.print"></p>
+      </section>
+      <section id="tower-example" hidden>
+        <h3 data-text="help.find"></h3>
+        <p data-text="help.axes"></p>
+        <ol data-help-list="help.position"></ol>
+        <p data-text="help.sample_intro"></p>
+        <table>
+          <caption data-text="help.sample"></caption>
+          <thead id="help-distances"></thead>
+          <tbody id="help-sample"></tbody>
+        </table>
+        <p data-text="help.pick"></p>
+        <h3 data-text="help.apply"></h3>
+        <ol data-help-list="help.transfer"></ol>
+        <div class="help-links">
+          <a href="https://www.cnx-software.com/2019/09/05/how-to-easily-calibrate-retraction-in-3d-printers/" target="_blank" rel="noopener">CNX Software · 2019</a>
+          <a href="https://www.cnx-software.com/2020/07/08/3d-printer-retraction-calibration-vol-ii-calibration-generator-program-release/" target="_blank" rel="noopener">Calibration Generator · 2020</a>
+          <a href="https://github.com/OrcaSlicer/OrcaSlicer/wiki/printer_extruder_retraction" target="_blank" rel="noopener">OrcaSlicer · Retraction</a>
+        </div>
+      </section>
+      <section id="help-issues" hidden>
+        <h3 data-text="help.all_strings"></h3>
+        <p data-text="help.all_strings_body"></p>
+        <h3 data-text="help.gaps"></h3>
+        <p data-text="help.gaps_body"></p>
+        <h3 data-text="help.same"></h3>
+        <p data-text="help.same_body"></p>
+        <h3 data-text="help.edge"></h3>
+        <p data-text="help.edge_body"></p>
+        <h3 data-text="help.refine"></h3>
+        <p data-text="help.refine_body"></p>
+        <h3 data-text="help.other"></h3>
+        <p data-text="help.other_body"></p>
+      </section>
     </div>
   </div>
 </div>
