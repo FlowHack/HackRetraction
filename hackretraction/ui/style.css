@@ -796,17 +796,31 @@ button.sec-head {
 .help-body [hidden] { display: none; }
 #help-current {
   margin: 12px 0;
-  padding: 10px 12px;
-  background: var(--panel-2);
-  border-left: 3px solid var(--accent);
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
+#help-current > strong { display: block; margin-bottom: 8px; }
 #help-ranges {
   display: grid;
-  grid-template-columns: 1fr auto;
-  column-gap: 8px;
-  margin: 4px 0 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  column-gap: 16px;
+  margin: 0;
 }
-#help-ranges dd { margin: 0; font-variant-numeric: tabular-nums; }
+#help-ranges dt, #help-ranges dd {
+  min-width: 0;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+#help-ranges dt { color: var(--muted); }
+#help-ranges dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .help-body table {
   width: 100%;
   margin: 12px 0;
