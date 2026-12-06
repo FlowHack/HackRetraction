@@ -1,4 +1,4 @@
-What's new in HackRetraction 0.2.1
+What's new in HackRetraction 0.2.2
 
 - Choose printer, filament and process profiles for a single test. Recommendations update without overwriting manual edits or changing the active OrcaSlicer profiles.
 - Check your test ranges and block height in the guide. Open a worked example from the preview and use the troubleshooting section to diagnose strings and gaps.
