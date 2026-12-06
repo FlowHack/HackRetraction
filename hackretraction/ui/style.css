@@ -769,6 +769,61 @@ button.sec-head {
 .donate-card .btn { padding: 3px 9px; font-size: 0.86em; }
 
 /* --- Помощь --- */
+.modal.help { width: 690px; height: min(740px, 90%); }
+.help-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.help-nav button {
+  flex: 1 1 auto;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+.help-nav button:hover { background: var(--panel-2); }
+.help-nav button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 -2px var(--accent);
+  font-weight: 600;
+}
+.help-body [hidden] { display: none; }
+#help-current {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  border-left: 3px solid var(--accent);
+}
+#help-ranges {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 8px;
+  margin: 4px 0 0;
+}
+#help-ranges dd { margin: 0; font-variant-numeric: tabular-nums; }
+.help-body table {
+  width: 100%;
+  margin: 12px 0;
+  border-collapse: collapse;
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+.help-body caption { text-align: left; margin-bottom: 6px; font-weight: 600; }
+.help-body th, .help-body td {
+  border: 1px solid var(--border);
+  padding: 5px 3px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.help-body th { background: var(--panel-2); }
+.help-body .sample-clear { background: rgba(50, 175, 107, 0.22); font-weight: 600; }
+.help-body .sample-gap { background: var(--accent-soft); }
 .help-body { line-height: 1.5; }
 .help-body h3 {
   color: var(--accent);
@@ -779,7 +834,17 @@ button.sec-head {
 .help-body p { margin: 4px 0; }
 .help-body ol { margin: 4px 0 4px 18px; padding: 0; }
 .help-body ul { margin: 4px 0 4px 18px; padding: 0; }
-.help-body li { margin: 2px 0; }
+.help-body li { margin: 6px 0; }
+.help-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding-top: 10px;
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 0.9em;
+}
+.help-links a { color: var(--fg); text-underline-offset: 3px; }
 .source-button {
   margin-left: auto;
   color: var(--accent);

@@ -1046,56 +1046,105 @@ function openSupport() {
 }
 
 /* --- Помощь --- */
-function renderHelp() {
-  var box = document.getElementById("help-content");
-  if (!box) return;
-  var sections = [
-    { title: "help.title", body: "help.what", type: "p" },
-    { title: "help.title_steps", body: "help.steps", type: "ol" },
-    { title: "help.title_read", body: "help.read", type: "ul" },
-    { title: "help.title_pick", body: "help.pick", type: "p" },
-    { title: "help.title_pick", body: "help.pick_list", type: "ul" },
-    { title: "help.example_title", body: "help.example_steps", type: "ol" },
-    { title: "help.title_tips", body: "help.tips", type: "ul" },
-  ];
-  var html = "";
-  var lastTitle = "";
-  for (var i = 0; i < sections.length; i++) {
-    var s = sections[i];
-    var t = text(s.title);
-    if (t !== lastTitle) {
-      var anchor = s.title === "help.example_title" ? ' id="tower-example" tabindex="-1"' : "";
-      html += "<h3" + anchor + ">" + esc(t) + "</h3>";
-      lastTitle = t;
-    }
-    var body = text(s.body);
-    if (s.type === "ol" || s.type === "ul") {
-      var items = body.split("\n");
-      html += "<" + s.type + ">";
-      for (var j = 0; j < items.length; j++) {
-        html += "<li>" + esc(items[j]) + "</li>";
-      }
-      html += "</" + s.type + ">";
-    } else {
-      html += "<p>" + esc(body) + "</p>";
-    }
+function helpNumber(value) {
+  var formatted = fmtNum(value);
+  return state.settings.language === "en" ? formatted : formatted.replace(".", ",");
+}
+
+function renderTestRanges() {
+  var params = collectParams();
+  var ranges = document.getElementById("help-ranges");
+  ranges.textContent = "";
+  function add(labelKey, value, unit) {
+    var label = document.createElement("dt");
+    label.textContent = text(labelKey);
+    var description = document.createElement("dd");
+    description.textContent = value + " " + text(unit);
+    ranges.appendChild(label);
+    ranges.appendChild(description);
   }
-  box.innerHTML = html;
+  function range(labelKey, start, step, count, unit) {
+    if (!Number.isFinite(start) || !Number.isFinite(step) || !Number.isInteger(count) || count < 1) return;
+    var last = start + step * (count - 1);
+    var values = helpNumber(start);
+    if (last !== start) values += " → " + helpNumber(last);
+    add(labelKey, values, unit);
+  }
+
+  range("help.distance", params.startRetractiondistance, params.incrementRetractiondistance, 16, "help.mm");
+  var axes = [
+    ["help.speed", params.startRetractionspeed, params.incrementRetractionspeed, "unit.mm_s"],
+    ["help.temperature", params.tempStarthotend, params.tempIncrementhotend, "unit.celsius"],
+    ["help.fan", params.speedFan, params.speedFanIncrement, "unit.percent"]
+  ];
+  axes.forEach(function (axis) {
+    if (axis[2] > 0) range(axis[0], axis[1], axis[2], params.NumTests, axis[3]);
+  });
+  if (params.layerHeight > 0 && Number.isInteger(params.layersTest) && params.layersTest > 0) {
+    add("help.block", helpNumber(params.layerHeight * params.layersTest), "help.mm");
+  }
+  document.getElementById("help-current").hidden = !ranges.childElementCount;
+}
+
+function renderHelp() {
+  renderTestRanges();
+  document.querySelectorAll("[data-help-list]").forEach(function (list) {
+    list.innerHTML = text(list.dataset.helpList).split("\n").map(function (line) {
+      return "<li>" + esc(line) + "</li>";
+    }).join("");
+  });
+
+  function startRow(name, start, step) {
+    return '<tr><th scope="row">' + name + "</th><td>" + helpNumber(start) +
+      "</td><td>" + helpNumber(step) + "</td><td>" + helpNumber(start + 15 * step) + "</td></tr>";
+  }
+  document.getElementById("help-starts").innerHTML =
+    startRow("Direct Drive", 0.2, 0.1) + startRow("Bowden", 1, 0.2);
+
+  var distances = [0.2, 0.3, 0.4, 0.5];
+  document.getElementById("help-distances").innerHTML =
+    '<tr><th scope="col">' + esc(text("unit.mm_s")) + "</th>" +
+    distances.map(function (distance) {
+      return '<th scope="col">' + helpNumber(distance) + " " + esc(text("help.mm")) + "</th>";
+    }).join("") + "</tr>";
+
+  /* Учебный отпечаток. Как в превью, верхний блок расположен первым. */
+  var observations = [
+    [40, "string", "string", "gap", "gap"],
+    [35, "string", "string", "clear", "gap"],
+    [30, "string", "string", "clear", "clear"],
+    [25, "string", "string", "string", "clear"],
+    [20, "string", "string", "string", "string"]
+  ];
+  document.getElementById("help-sample").innerHTML = observations.map(function (row) {
+    return '<tr><th scope="row">' + row[0] + "</th>" + row.slice(1).map(function (result) {
+      return '<td class="sample-' + result + '">' + esc(text("help." + result)) + "</td>";
+    }).join("") + "</tr>";
+  }).join("");
+}
+
+function showHelpPage(page) {
+  document.querySelectorAll(".help-nav button").forEach(function (button) {
+    var id = button.getAttribute("aria-controls");
+    button.setAttribute("aria-pressed", String(id === page));
+    document.getElementById(id).hidden = id !== page;
+  });
+  document.querySelector(".help-body").scrollTop = 0;
 }
 
 function openHelp(example) {
-  var modal = document.getElementById("help-modal");
   renderHelp();
-  modal.classList.remove("hidden");
-  if (example) {
-    document.getElementById("tower-example").focus();
-    document.getElementById("tower-example").scrollIntoView({ block: "start" });
-  } else {
-    modal.querySelector(".modal-body").scrollTop = 0;
-  }
+  document.getElementById("help-modal").classList.remove("hidden");
+  showHelpPage(example ? "tower-example" : "help-setup");
+  document.querySelector('.help-nav [aria-pressed="true"]').focus();
 }
 
 function bindModals() {
+  document.querySelectorAll(".help-nav button").forEach(function (button) {
+    button.addEventListener("click", function () {
+      showHelpPage(button.getAttribute("aria-controls"));
+    });
+  });
   document.getElementById("save-close").addEventListener("click", closeSave);
   document.getElementById("save-path").addEventListener("input", resetOverwrite);
   document.getElementById("save-form").addEventListener("submit", function (event) {

@@ -206,7 +206,7 @@ DEFAULT_GCODE_FILENAME = "retraction_calibration.gcode"
 # Шаг стрелочек числовых полей (атрибут step). Остальные поля — "any".
 PARAM_STEPS: dict[str, float] = {
     "startRetractiondistance": 0.1,
-    "incrementRetractiondistance": 0.1,
+    "incrementRetractiondistance": 0.01,
     "layerHeight": 0.01,
     "nozzleDiameter": 0.1,
     "filamentDiameter": 0.01,

@@ -793,6 +793,7 @@ def test_param_steps_fine_increment():
     from hackretraction.constants import PARAM_STEPS
 
     assert PARAM_STEPS["layerHeight"] == 0.01
+    assert PARAM_STEPS["incrementRetractiondistance"] == 0.01
     assert PARAM_STEPS["filamentDiameter"] == 0.01
 
 

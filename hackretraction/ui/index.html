@@ -168,13 +168,74 @@
 
 <!-- Модалка помощи -->
 <div id="help-modal" class="modal-overlay hidden">
-  <div class="modal help">
+  <div class="modal help wide" role="dialog" aria-modal="true" aria-labelledby="help-title">
     <div class="modal-head">
-      <span data-text="btn.help">Help</span>
+      <span id="help-title" data-text="help.title">Retraction calibration</span>
       <button class="modal-close" id="help-close">&#10005;</button>
     </div>
+    <div class="help-nav">
+      <button data-text="help.setup" aria-controls="help-setup"></button>
+      <button data-text="help.read" aria-controls="tower-example"></button>
+      <button data-text="help.issues" aria-controls="help-issues"></button>
+    </div>
     <div class="modal-body help-body">
-      <div id="help-content"></div>
+      <section id="help-setup">
+        <p data-text="help.what"></p>
+        <div id="help-current" hidden>
+          <strong data-text="help.current"></strong>
+          <dl id="help-ranges"></dl>
+        </div>
+        <h3 data-text="help.prepare"></h3>
+        <ol data-help-list="help.steps"></ol>
+        <h3 data-text="help.range"></h3>
+        <p data-text="help.limits"></p>
+        <table>
+          <caption data-text="help.examples"></caption>
+          <thead><tr>
+            <th scope="col" data-text="help.drive"></th><th scope="col" data-text="help.start"></th>
+            <th scope="col" data-text="help.step"></th><th scope="col" data-text="help.last"></th>
+          </tr></thead>
+          <tbody id="help-starts"></tbody>
+        </table>
+        <p data-text="help.adjust"></p>
+        <p data-text="help.types"></p>
+        <h3 data-text="help.height"></h3>
+        <ol data-help-list="help.blocks"></ol>
+        <p data-text="help.print"></p>
+      </section>
+      <section id="tower-example" hidden>
+        <h3 data-text="help.find"></h3>
+        <p data-text="help.axes"></p>
+        <ol data-help-list="help.position"></ol>
+        <p data-text="help.sample_intro"></p>
+        <table>
+          <caption data-text="help.sample"></caption>
+          <thead id="help-distances"></thead>
+          <tbody id="help-sample"></tbody>
+        </table>
+        <p data-text="help.pick"></p>
+        <h3 data-text="help.apply"></h3>
+        <ol data-help-list="help.transfer"></ol>
+        <div class="help-links">
+          <a href="https://www.cnx-software.com/2019/09/05/how-to-easily-calibrate-retraction-in-3d-printers/" target="_blank" rel="noopener">CNX Software · 2019</a>
+          <a href="https://www.cnx-software.com/2020/07/08/3d-printer-retraction-calibration-vol-ii-calibration-generator-program-release/" target="_blank" rel="noopener">Calibration Generator · 2020</a>
+          <a href="https://github.com/OrcaSlicer/OrcaSlicer/wiki/printer_extruder_retraction" target="_blank" rel="noopener">OrcaSlicer · Retraction</a>
+        </div>
+      </section>
+      <section id="help-issues" hidden>
+        <h3 data-text="help.all_strings"></h3>
+        <p data-text="help.all_strings_body"></p>
+        <h3 data-text="help.gaps"></h3>
+        <p data-text="help.gaps_body"></p>
+        <h3 data-text="help.same"></h3>
+        <p data-text="help.same_body"></p>
+        <h3 data-text="help.edge"></h3>
+        <p data-text="help.edge_body"></p>
+        <h3 data-text="help.refine"></h3>
+        <p data-text="help.refine_body"></p>
+        <h3 data-text="help.other"></h3>
+        <p data-text="help.other_body"></p>
+      </section>
     </div>
   </div>
 </div>
